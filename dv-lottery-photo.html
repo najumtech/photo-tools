@@ -58,6 +58,7 @@ function wireEnhance(p,render){
 function setupPhoto(p,cfg){
  var img=null,ox=0,oy=0,preview=document.getElementById(p+"Preview"),
      result=document.getElementById(p+"Result"),zoom=document.getElementById(p+"Zoom");
+ var lc=liveConvert(preview,{compare:"toggle"});
  function buildCanvas(){var c=makeCanvas(cfg.w,cfg.h);
   drawCover(c.getContext("2d"),img,cfg.w,cfg.h,zoom.value/100,ox,oy);
   applyEnhance(c,enhState(p));return c;}
@@ -78,6 +79,7 @@ function setupPhoto(p,cfg){
  preview.addEventListener("pointerup",function(){drag=null});
  setupDrop(document.getElementById(p+"Drop"),document.getElementById(p+"File"),async function(file){
   try{img=await loadImageFile(file);ox=0;oy=0;render();
+   lc.start(img,"Reading photo");lc.stage("Making your photo",70);lc.finish();
    document.getElementById(p+"Go").disabled=false;
    document.getElementById(p+"Sheet").disabled=false;
    document.getElementById(p+"Pdf").disabled=false;
@@ -86,6 +88,7 @@ function setupPhoto(p,cfg){
    showResult(result,"Photo loaded. Drag to position, use light enhancement only if needed, then download.");
   }catch(e){showResult(result,"⚠ "+e.message);}});
  document.getElementById(p+"Go").onclick=async function(){if(!img)return;
+  lc.busy("Making your photo");
   try{var c=buildCanvas(),blob;
    if(cfg.max>0){var r=await compressToRange(c,cfg.min,cfg.max,{fixedW:cfg.w,fixedH:cfg.h});blob=r.blob;}
    else{blob=await canvasToBlob(c,0.95);}
@@ -94,7 +97,8 @@ function setupPhoto(p,cfg){
    var warn=(cfg.max>0&&(blob.size>cfg.max*1024||(cfg.min&&blob.size<cfg.min*1024)))
      ?" ⚠ This file is outside the KB range — try a clearer photo and check before uploading.":"";
    showResult(result,"Downloaded ✓ "+cfg.w+"×"+cfg.h+" px, <b>"+kb(blob.size)+"</b>"+range+"."+warn);
-  }catch(e){showResult(result,"⚠ "+e.message);}};
+   lc.finish();
+  }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};
  document.getElementById(p+"Sheet").onclick=async function(){if(!img)return;
   try{var lay=printSheetLayout(cfg.w,cfg.h);
    var blob=await makePrintSheet4(buildCanvas());
@@ -115,19 +119,24 @@ function setupPhoto(p,cfg){
  return{render:render};}
 function setupSig(p,cfg){
  var img=null,preview=document.getElementById(p+"Preview"),result=document.getElementById(p+"Result");
+ var lc=liveConvert(preview,{compare:"toggle"});
  function render(){if(!img)return;preview.width=cfg.w;preview.height=cfg.h;
   drawFit(preview.getContext("2d"),img,cfg.w,cfg.h);preview.style.display="block";}
  setupDrop(document.getElementById(p+"Drop"),document.getElementById(p+"File"),async function(file){
-  try{img=await loadImageFile(file);render();document.getElementById(p+"Go").disabled=false;
+  try{img=await loadImageFile(file);render();
+   lc.start(img,"Reading signature");lc.stage("Cleaning signature",70);lc.finish();
+   document.getElementById(p+"Go").disabled=false;
    showResult(result,"Signature loaded. Check the whole signature is visible, then download.");
   }catch(e){showResult(result,"⚠ "+e.message);}});
  document.getElementById(p+"Go").onclick=async function(){if(!img)return;
+  lc.busy("Making your signature");
   try{var c=makeCanvas(cfg.w,cfg.h);drawFit(c.getContext("2d"),img,cfg.w,cfg.h);
    var r=await compressToRange(c,cfg.min,cfg.max,{fixedW:cfg.w,fixedH:cfg.h});
    downloadBlob(r.blob,cfg.name);
    var warn=(r.blob.size>cfg.max*1024||(cfg.min&&r.blob.size<cfg.min*1024))
      ?" ⚠ This file is outside the KB range — try a clearer signature photo.":"";
    showResult(result,"Downloaded ✓ "+cfg.w+"×"+cfg.h+" px, <b>"+kb(r.blob.size)+"</b>"+(cfg.min?" (required "+cfg.min+"–"+cfg.max+" KB)":" (limit "+cfg.max+" KB)")+"."+warn);
-  }catch(e){showResult(result,"⚠ "+e.message);}};}
+   lc.finish();
+  }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};}
 setupPhoto("ph",{w:600,h:600,min:0,max:240,name:"dv-lottery-photo-600x600.jpg",guide:"dv"});</script>
 <script src="site.js" defer></script></body></html>

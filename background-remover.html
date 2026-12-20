@@ -63,7 +63,7 @@ document.querySelectorAll("[data-main-only]").forEach(function(b){b.onclick=func
 document.querySelectorAll("[data-quality]").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("[data-quality]").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");qualityMode=b.dataset.quality;
- if(srcCanvas)processCurrent();}});
+ if(srcCanvas){lc.start(srcCanvas,"Reading photo",srcCanvas.width,srcCanvas.height);processCurrent();}}});
 document.querySelectorAll("[data-edge-mode]").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("[data-edge-mode]").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");edgeMode=b.dataset.edgeMode;refineAndRender();}});
@@ -76,6 +76,7 @@ function trimH(){var t=+document.getElementById("trimBottom").value/100;
 function enhancedCut(){var h=trimH(),t=makeCanvas(cutCanvas.width,h);
  t.getContext("2d").drawImage(cutCanvas,0,0);applyEnhance(t,enhBg());return t;}
 var preview=document.getElementById("preview"),result=document.getElementById("result");
+var lc=liveConvert(preview,{compare:"auto"});
 function enable(on){["dlJpg","dlPng","dlKb","dlSheet","dlPdf","dlSheetPdf","dlSheetPdfA4"].forEach(function(id){document.getElementById(id).disabled=!on})}
 document.querySelectorAll("#bgBtns .preset").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("#bgBtns .preset").forEach(function(x){x.classList.remove("on")});
@@ -85,7 +86,7 @@ function render(){if(!cutCanvas)return;preview.width=cutCanvas.width;preview.hei
  if(bg==="transparent"){x.clearRect(0,0,preview.width,preview.height);x.fillStyle="#ccc";
   for(var i=0;i<preview.width;i+=24)for(var j=0;j<preview.height;j+=24)if((i+j)/24%2===0)x.fillRect(i,j,24,24);}
  else{x.fillStyle=bg;x.fillRect(0,0,preview.width,preview.height);}
- x.drawImage(enhancedCut(),0,0);preview.style.display="block";}
+ x.drawImage(enhancedCut(),0,0);preview.style.display="block";lc.sync();}
 // Cap working size at 2048px longest side: enough for passport/form/print,
 // keeps phone processing fast and memory safe.
 function toSrcCanvas(image){
@@ -100,14 +101,14 @@ function loadModnet(){
    var model=await T.AutoModel.from_pretrained("Xenova/modnet",{dtype:"fp16",device:"wasm",
     progress_callback:function(pr){
      if(pr&&pr.status==="progress"&&pr.total){
-      showResult(result,"Preparing the remover, first time only: "+Math.round(pr.loaded/pr.total*100)+"% — please wait, your photo stays on this device.");}}});
+      lc.download(pr.loaded/pr.total*100,"First time only: downloading remover — "+Math.round(pr.loaded/pr.total*100)+"% (about 13 MB). Your photo stays on this device.");}}});
    var processor=await T.AutoProcessor.from_pretrained("Xenova/modnet");
    return{T:T,model:model,processor:processor};
   })();
  }
  return modnetPromise;}
 async function removeWithModnet(){
- var parts=await loadModnet();
+ var parts=await loadModnet();lc.stage("Removing background",72);
  var blob=await new Promise(function(res){srcCanvas.toBlob(res,"image/png")});
  var url=URL.createObjectURL(blob);
  try{
@@ -135,8 +136,8 @@ function loadIsnet(){
       {dtype:"q8",device:devices[d],
        progress_callback:function(pr){
         if(pr&&pr.status==="progress"&&pr.total){
-         showResult(result,"Preparing Photo Studio quality, first time only: "+
-          Math.round(pr.loaded/pr.total*100)+"% of 46 MB — please wait, your photo stays on this device.");}}});
+         lc.download(pr.loaded/pr.total*100,"First time only: downloading Photo Studio quality — "+
+          Math.round(pr.loaded/pr.total*100)+"% of 46 MB. Your photo stays on this device.");}}});
      return{T:T,model:model,device:devices[d]};
     }catch(e){lastErr=e;}
    }
@@ -145,7 +146,7 @@ function loadIsnet(){
  }
  return isnetPromise;}
 async function removeWithIsnet(){
- var parts=await loadIsnet();
+ var parts=await loadIsnet();lc.stage("Removing background — Photo Studio quality",72);
  var S=1024,small=makeCanvas(S,S);
  small.getContext("2d").drawImage(srcCanvas,0,0,S,S);
  var px=small.getContext("2d").getImageData(0,0,S,S).data;
@@ -172,6 +173,7 @@ function studioFeasible(){
  var mem=navigator.deviceMemory||0;
  return !!navigator.gpu&&mem>=4;}
 async function removeWithMediaPipe(){
+ lc.stage("Removing background — fast mode",72);
  // Fallback only: general model (256x256), NOT landscape (144x256) which
  // gave rough edges on portrait photos.
  await new Promise(function(res,rej){
@@ -191,19 +193,19 @@ async function removeWithMediaPipe(){
  engineName="done on your device (fast mode)";}
 async function processCurrent(){
  try{enable(false);
-  showResult(result,"Removing background… please wait a few seconds. Your photo stays on this device.");
   var wantStudio=qualityMode==="studio"||
    (qualityMode==="auto"&&studioFeasible());
+  lc.stage(wantStudio?"Removing background — Photo Studio quality":"Removing background");
   if(wantStudio){
    try{await removeWithIsnet();}
    catch(eS){isnetPromise=null;
-    showResult(result,"Photo Studio quality could not load on this device — using fast mode, please wait…");
+    lc.stage("Photo Studio quality could not load — using fast mode");
     try{await removeWithModnet();}
     catch(e1){modnetPromise=null;await removeWithMediaPipe();}}
   }else{
    try{await removeWithModnet();}
    catch(e1){modnetPromise=null;
-    showResult(result,"Slow connection — trying fast mode, please wait…");
+    lc.stage("Slow connection — trying fast mode");
     await removeWithMediaPipe();}
   }
   var stampNote="";
@@ -215,18 +217,21 @@ async function processCurrent(){
     stampNote=" Date stamp at the bottom was cropped automatically (undo in More options).";
    }
   }catch(e0){}
+  lc.stage("Cleaning edges",88);await lc.paint();
   refineAndRender();enable(true);
   var mainNote="";
   if(mainOnly&&cutCanvas.mainSubjectInfo&&cutCanvas.mainSubjectInfo.removed>0)
    mainNote=" Main person only: removed "+cutCanvas.mainSubjectInfo.removed+" background person/object area(s) behind the main subject.";
   else if(mainOnly)
    mainNote=" Main person only is on (centre person kept). For a group photo, choose Keep everyone.";
-  showResult(result,"Background removed on your device ✓ ("+engineName+")"+mainNote+stampNote+" Pick a background colour and download. Photo size: "+srcCanvas.width+"×"+srcCanvas.height+" px.");
- }catch(e){showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}}
+  showResult(result,"Background removed on your device ✓ ("+engineName+")"+mainNote+stampNote+" Pick a background colour and download. Drag on the photo to compare before and after. Photo size: "+srcCanvas.width+"×"+srcCanvas.height+" px.");
+  lc.finish();
+ }catch(e){lc.fail();showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}}
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
  try{img=await loadImageFile(file);srcCanvas=toSrcCanvas(img);
+  lc.start(srcCanvas,"Reading photo",srcCanvas.width,srcCanvas.height);
   await processCurrent();
- }catch(e){showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}});
+ }catch(e){lc.fail();showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}});
 function finalCanvas(){var h=trimH(),c=makeCanvas(cutCanvas.width,h),x=c.getContext("2d");
  if(bg!=="transparent"){x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);}
  x.drawImage(enhancedCut(),0,0);return c;}

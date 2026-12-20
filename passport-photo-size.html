@@ -42,6 +42,7 @@
 <p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Follow <a href="https://www.pinterest.com/najm0320/">Najum Labs on Pinterest</a> · Digital templates at <a href="https://www.etsy.com/shop/PureCanvasStudioArt">PureCanvasStudioArt on Etsy</a></p><p>Made by Najum Labs</p></footer>
 <script src="tools.js"></script><script>
 var img=null,ox=0,oy=0,preview=document.getElementById("preview"),result=document.getElementById("result");
+var lc=liveConvert(preview,{compare:"toggle"});
 function enhPp(){return{brightness:+document.getElementById("ppBright").value,contrast:+document.getElementById("ppContrast").value,saturation:+document.getElementById("ppSat").value,warmth:window.ppWarmth||0,sharpness:+document.getElementById("ppSharp").value};}
 function setEnhPp(v){document.getElementById("ppBright").value=v.brightness;document.getElementById("ppContrast").value=v.contrast;document.getElementById("ppSat").value=v.saturation;document.getElementById("ppSharp").value=v.sharpness;window.ppWarmth=v.warmth||0;render();}
 ["ppBright","ppContrast","ppSat","ppSharp"].forEach(function(id){document.getElementById(id).addEventListener("input",function(){render()})});
@@ -79,19 +80,21 @@ preview.addEventListener("pointermove",function(e){if(!drag)return;var s=preview
  ox=drag.ox+(e.clientX-drag.x)*s;oy=drag.oy+(e.clientY-drag.y)*s;render();});
 preview.addEventListener("pointerup",function(){drag=null});
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
- try{img=await loadImageFile(file);ox=0;oy=0;render();document.getElementById("go").disabled=false;document.getElementById("ppSheet").disabled=false;document.getElementById("ppPdf").disabled=false;document.getElementById("ppSheetPdf").disabled=false;document.getElementById("ppSheetPdfA4").disabled=false;
+ try{img=await loadImageFile(file);ox=0;oy=0;render();lc.start(img,"Reading photo");lc.stage("Making passport photo",70);lc.finish();document.getElementById("go").disabled=false;document.getElementById("ppSheet").disabled=false;document.getElementById("ppPdf").disabled=false;document.getElementById("ppSheetPdf").disabled=false;document.getElementById("ppSheetPdfA4").disabled=false;
   var d=dims();showResult(result,"Photo loaded ✓ "+selOption().dataset.name+". Output will be exactly "+d.w+"×"+d.h+" px (300 DPI). Position your face in the oval, then download.");
  }catch(e){showResult(result,"⚠ "+e.message);}});
 document.getElementById("go").onclick=async function(){
  var d=dims(),c=makeCanvas(d.w,d.h),z=document.getElementById("zoom").value/100;
  drawCover(c.getContext("2d"),img,d.w,d.h,z,ox,oy);applyEnhance(c,enhPp());
  var target=+document.getElementById("kbSel").value;
+ lc.busy("Making your photo");
  try{if(target){var r=await compressToRange(c,0,target,{fixedW:d.w,fixedH:d.h});
    downloadBlob(r.blob,"passport-photo.jpg");
    showResult(result,"Downloaded ✓ "+d.w+"×"+d.h+" px, "+kb(r.blob.size)+" (target ≤ "+target+" KB).");}
   else{var b=await canvasToBlob(c,0.95);downloadBlob(b,"passport-photo.jpg");
    showResult(result,"Downloaded ✓ "+d.w+"×"+d.h+" px, "+kb(b.size)+".");}
- }catch(e){showResult(result,"⚠ "+e.message);}};
+  lc.finish();
+ }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};
 document.getElementById("ppSheet").onclick=async function(){if(!img)return;
  var d=dims(),c=makeCanvas(d.w,d.h),z=document.getElementById("zoom").value/100;
  drawCover(c.getContext("2d"),img,d.w,d.h,z,ox,oy);applyEnhance(c,enhPp());

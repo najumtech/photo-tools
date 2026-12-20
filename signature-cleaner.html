@@ -26,6 +26,7 @@
 <script src="tools.js"></script><script>
 var img=null,cur={w:140,h:60,min:10,max:20};
 var preview=document.getElementById("preview"),result=document.getElementById("result");
+var lc=liveConvert(preview,{compare:"toggle"});
 document.querySelectorAll("#presets .preset").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("#presets .preset").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");cur={w:+b.dataset.w,h:+b.dataset.h,min:+b.dataset.min,max:+b.dataset.max};clean();}});
@@ -52,7 +53,7 @@ function clean(){if(!img)return;var c=cleanCanvas();preview.width=c.width;previe
  preview.getContext("2d").drawImage(c,0,0);preview.style.display="block";}
 document.getElementById("strength").oninput=clean;
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
- try{img=await loadImageFile(file);clean();document.getElementById("go").disabled=false;document.getElementById("goPdf").disabled=false;
+ try{img=await loadImageFile(file);clean();lc.start(img,"Reading signature");lc.stage("Cleaning signature",70);lc.finish();document.getElementById("go").disabled=false;document.getElementById("goPdf").disabled=false;
   showResult(result,"Signature cleaned ✓ Adjust strength if paper shadows remain or ink looks broken, then download.");
  }catch(e){showResult(result,"⚠ "+e.message);}});
 function finalSigCanvas(){var c=cleanCanvas();
@@ -62,11 +63,13 @@ function finalSigCanvas(){var c=cleanCanvas();
    x.drawImage(c,(cur.w-c.width*s)/2,(cur.h-c.height*s)/2,c.width*s,c.height*s);c=f;}
   return c;}
 document.getElementById("go").onclick=async function(){
+ lc.busy("Making your signature");
  try{var c=finalSigCanvas();
   var r=await compressToRange(c,cur.min,cur.max,cur.w?{fixedW:cur.w,fixedH:cur.h}:{});
   downloadBlob(r.blob,"signature-clean.jpg");
   showResult(result,"Downloaded ✓ "+r.width+"×"+r.height+" px, <b>"+kb(r.blob.size)+"</b>"+(cur.min?" (required "+cur.min+"–"+cur.max+" KB)":" (limit "+cur.max+" KB)")+".");
- }catch(e){showResult(result,"⚠ "+e.message);}};
+  lc.finish();
+ }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};
 </script>
 <script>
 document.getElementById("goPdf").onclick=async function(){

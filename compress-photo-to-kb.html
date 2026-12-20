@@ -27,6 +27,7 @@
 <p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Follow <a href="https://www.pinterest.com/najm0320/">Najum Labs on Pinterest</a> · Digital templates at <a href="https://www.etsy.com/shop/PureCanvasStudioArt">PureCanvasStudioArt on Etsy</a></p><p>Made by Najum Labs</p></footer>
 <script src="tools.js"></script><script>
 var img=null,preview=document.getElementById("preview"),result=document.getElementById("result");
+var lc=liveConvert(preview,{compare:"auto"});
 document.querySelectorAll("#presets .preset").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("#presets .preset").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");document.getElementById("minKb").value=b.dataset.min;
@@ -41,10 +42,15 @@ document.getElementById("go").onclick=async function(){
  var min=+document.getElementById("minKb").value,max=+document.getElementById("maxKb").value;
  if(!max||max<5){showResult(result,"⚠ Enter a max KB of at least 5.");return;}
  if(min>=max&&min>0){showResult(result,"⚠ Min KB must be smaller than max KB.");return;}
+ lc.start(img,"Compressing photo",img.naturalWidth,img.naturalHeight);
  try{var c=makeCanvas(img.naturalWidth,img.naturalHeight);c.getContext("2d").drawImage(img,0,0);
   var r=await compressToRange(c,min,max);downloadBlob(r.blob,"compressed-"+max+"kb.jpg");
-  showResult(result,"Done ✓ Downloaded JPG: <b>"+kb(r.blob.size)+"</b>"+(min?" (range "+min+"–"+max+" KB)":" (target ≤ "+max+" KB)")+", "+r.width+"×"+r.height+" px.");
- }catch(e){showResult(result,"⚠ "+e.message);}};
+  var outImg=await loadImageFile(r.blob);
+  preview.width=outImg.naturalWidth;preview.height=outImg.naturalHeight;
+  preview.getContext("2d").drawImage(outImg,0,0);preview.style.display="block";
+  lc.sync();lc.finish();
+  showResult(result,"Done ✓ Downloaded JPG: <b>"+kb(r.blob.size)+"</b>"+(min?" (range "+min+"–"+max+" KB)":" (target ≤ "+max+" KB)")+", "+r.width+"×"+r.height+" px. Drag on the photo to compare before and after.");
+ }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};
 </script>
 <script>
 document.getElementById("goPdf").onclick=async function(){if(!img)return;

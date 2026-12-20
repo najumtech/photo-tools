@@ -726,3 +726,181 @@ async function makePrintSheetPdf(srcCanvas,paper){
     lines:lines,texts:[{text:label,x:12,y:lay.pageH-10,size:8.5}]});
   return{blob:blob,layout:lay};
 }
+
+// ---- Live converting visual ----
+// User order 2026-12-20: "Live photo convert hti huy dikhy" — the photo
+// should be seen converting live. Wraps a preview canvas: the original
+// photo appears immediately, an emerald scan line sweeps top to bottom
+// with a tinted "converted" region above it, a progress bar shows plain
+// stage words, and when the result is ready the scan reveals it
+// (original clipped away following the line). After that a before/after
+// comparison slider is available: always on where the preview has no
+// drag-crop (background remover, compress), behind a small
+// "Before / After" chip where drag-to-position must keep working.
+// No extra controls in the main flow; animation is automatic.
+// prefers-reduced-motion: no scan movement, progress bar + words only,
+// result appears instantly, comparison slider still user-driven.
+function liveConvert(preview,opts){
+  opts=opts||{};
+  var compareMode=opts.compare||"toggle"; // "auto" | "toggle" | "off"
+  var reduced=!!(window.matchMedia&&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var wrap=document.createElement("div");wrap.className="lc-wrap";
+  preview.parentNode.insertBefore(wrap,preview);
+  wrap.appendChild(preview);
+  function el(tag,cls){var e=document.createElement(tag);
+    e.className=cls;wrap.appendChild(e);return e;}
+  var orig=el("canvas","lc-orig");
+  var tint=el("div","lc-tint");
+  var scan=el("div","lc-scan");
+  var labelB=el("span","lc-label lc-label-before");labelB.textContent="Before";
+  var labelA=el("span","lc-label lc-label-after");labelA.textContent="After";
+  var handle=el("div","lc-handle");
+  var knob=document.createElement("span");knob.textContent="⇔";
+  handle.appendChild(knob);
+  var range=el("input","lc-range");range.type="range";
+  range.min="2";range.max="98";range.value="50";
+  range.setAttribute("aria-label","Drag to compare before and after");
+  var bar=el("div","lc-bar");
+  var stageEl=document.createElement("span");stageEl.className="lc-stage";
+  var track=document.createElement("div");track.className="lc-track";
+  var fill=document.createElement("div");fill.className="lc-fill";
+  track.appendChild(fill);bar.appendChild(stageEl);bar.appendChild(track);
+  var chip=el("button","lc-chip");chip.type="button";
+  chip.textContent="⇔ Before / After";
+  var state="idle",progress=0,target=0,raf=null,lastTs=0,
+      origSource=null,compareOn=false,pos=50,origShown=false,revealP=0;
+  function show(e,on){e.style.display=on?"":"none";}
+  function hideAll(){[orig,tint,scan,labelB,labelA,handle,range,bar,chip]
+    .forEach(function(e){show(e,false);});}
+  hideAll();
+  function drawOrig(){
+    if(!origSource)return;
+    var sw=origSource.naturalWidth||origSource.width,
+        sh=origSource.naturalHeight||origSource.height;
+    if(!sw||!sh)return;
+    var cap=Math.min(1,1200/Math.max(1,preview.width));
+    orig.width=Math.max(2,Math.round(preview.width*cap));
+    orig.height=Math.max(2,Math.round(preview.height*cap));
+    var s=Math.max(orig.width/sw,orig.height/sh);
+    var x=orig.getContext("2d");
+    x.fillStyle="#fff";x.fillRect(0,0,orig.width,orig.height);
+    x.drawImage(origSource,(orig.width-sw*s)/2,(orig.height-sh*s)/2,sw*s,sh*s);
+  }
+  function applyCompareClip(){
+    orig.style.clipPath="inset(0 "+(100-pos)+"% 0 0)";
+    handle.style.left=pos+"%";
+  }
+  function paint(ts){
+    var h=wrap.clientHeight||preview.clientHeight||0;
+    var p=state==="reveal"?revealP:progress;
+    if(state==="processing"&&!reduced&&Math.abs(target-progress)<1.5)
+      p=progress+Math.sin(ts/320)*1.4; // gentle bob while waiting: alive, not fake-complete
+    p=Math.max(0,Math.min(100,p));
+    scan.style.transform="translate3d(0,"+(h*p/100)+"px,0)";
+    tint.style.transform="scaleY("+(p/100)+")";
+    fill.style.transform="scaleX("+((state==="reveal"?100:progress)/100)+")";
+    if(state==="reveal"&&origShown)
+      orig.style.clipPath="inset("+revealP+"% 0 0 0)";
+  }
+  function frame(ts){
+    raf=null;
+    var dt=lastTs?Math.min(64,ts-lastTs):16;lastTs=ts;
+    if(state==="reveal"){
+      // Full top-to-bottom reveal sweep (~750 ms) following the scan line.
+      revealP=Math.min(100,revealP+dt*0.135);
+      progress=100;
+    }else{
+      var k=1-Math.exp(-dt/260);
+      progress+=(target-progress)*k;
+    }
+    paint(ts);
+    if(state==="reveal"&&revealP>=100){enterDone();return;}
+    if(state==="processing"||state==="reveal")
+      raf=requestAnimationFrame(frame);
+  }
+  function kick(){if(!raf&&!reduced){lastTs=0;raf=requestAnimationFrame(frame);}}
+  function enterDone(){
+    state="done";progress=100;
+    show(scan,false);show(tint,false);show(bar,false);
+    if(compareMode==="auto"&&origSource){setCompare(true);}
+    else if(compareMode==="toggle"&&origSource){
+      compareOn=false;show(orig,false);show(range,false);
+      show(handle,false);show(labelB,false);show(labelA,false);
+      chip.textContent="⇔ Before / After";show(chip,true);
+    }else{show(orig,false);}
+  }
+  function setCompare(on){
+    compareOn=on;
+    show(orig,on);show(range,on);show(handle,on);
+    show(labelB,on);show(labelA,on);
+    if(on){pos=50;range.value="50";applyCompareClip();
+      chip.textContent="Done";}
+    else chip.textContent="⇔ Before / After";
+    if(compareMode==="toggle")show(chip,true);
+  }
+  chip.addEventListener("click",function(){setCompare(!compareOn);});
+  range.addEventListener("input",function(){
+    pos=+range.value;applyCompareClip();});
+  function begin(text,showOrig){
+    state="processing";progress=0;target=14;compareOn=false;
+    origShown=showOrig;
+    show(orig,showOrig);show(tint,!reduced);show(scan,!reduced);
+    show(bar,true);show(chip,false);show(range,false);
+    show(handle,false);show(labelB,false);show(labelA,false);
+    if(showOrig)orig.style.clipPath="inset(0 0 0 0)";
+    stageEl.textContent=text||"Reading photo";
+    preview.style.display="block";
+    paint(0);kick();
+    if(reduced){progress=target;paint(0);}
+  }
+  return{
+    // Original photo shown immediately; scan sweeps while work happens.
+    start:function(src,text,w,h){
+      origSource=src;
+      if(w&&h){preview.width=w;preview.height=h;}
+      drawOrig();begin(text||"Reading photo",true);
+    },
+    // Scan over the current preview (no original overlay), e.g. while a
+    // download file is being made from an already-converted photo.
+    busy:function(text){begin(text||"Making your photo",false);
+      target=80;if(reduced){progress=target;paint(0);}},
+    stage:function(text,t){
+      if(text)stageEl.textContent=text;
+      if(typeof t==="number")target=Math.max(target,Math.min(96,t));
+      if(reduced){progress=target;paint(0);}else kick();
+    },
+    // Real download progress: pct 0..100 mapped onto bar 14..55 so the
+    // remaining stages still have room. Text carries the real number.
+    download:function(pct,text){
+      pct=Math.max(0,Math.min(100,pct));
+      target=14+pct*0.41;
+      if(text)stageEl.textContent=text;
+      if(reduced){progress=target;paint(0);}else kick();
+    },
+    // Let the stage words paint before a heavy synchronous step blocks.
+    paint:function(){return new Promise(function(res){
+      requestAnimationFrame(function(){setTimeout(res,30);});});},
+    finish:function(){
+      stageEl.textContent="Ready ✓";
+      if(reduced){enterDone();return;}
+      state="reveal";target=100;revealP=0;
+      show(scan,true);show(tint,true);show(bar,true);kick();
+    },
+    fail:function(){
+      state="idle";if(raf)cancelAnimationFrame(raf);raf=null;hideAll();
+    },
+    // Result canvas changed size (e.g. date-stamp trim): redraw the
+    // original overlay to the same shape so comparison stays aligned.
+    sync:function(){
+      if(!origSource)return;
+      var cap=Math.min(1,1200/Math.max(1,preview.width));
+      if(orig.width!==Math.round(preview.width*cap)||
+         orig.height!==Math.round(preview.height*cap))drawOrig();
+      if(compareOn)applyCompareClip();
+    },
+    // Exposed for tests/diagnostics.
+    _state:function(){return{state:state,progress:progress,
+      target:target,stage:stageEl.textContent,compareOn:compareOn};}
+  };
+}

@@ -57,6 +57,7 @@
 <p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Follow <a href="https://www.pinterest.com/najm0320/">Najum Labs on Pinterest</a> · Digital templates at <a href="https://www.etsy.com/shop/PureCanvasStudioArt">PureCanvasStudioArt on Etsy</a></p><p>Made by Najum Labs</p></footer>
 <script src="tools.js"></script><script>
 var img=null,ox=0,oy=0,cur=null,preview=document.getElementById("preview"),result=document.getElementById("result");
+var lc=liveConvert(preview,{compare:"toggle"});
 function pick(b){document.querySelectorAll("#presets .preset").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");cur={w:+b.dataset.w,h:+b.dataset.h,min:+b.dataset.min,max:+b.dataset.max,fit:b.dataset.fit||"cover"};
  document.getElementById("presetNote").textContent=b.dataset.note;render();}
@@ -91,16 +92,17 @@ preview.addEventListener("pointermove",function(e){if(!drag)return;var s=cur.w/p
  ox=drag.ox+(e.clientX-drag.x)*s;oy=drag.oy+(e.clientY-drag.y)*s;render();});
 preview.addEventListener("pointerup",function(){drag=null});
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
- try{img=await loadImageFile(file);ox=0;oy=0;render();document.getElementById("go").disabled=false;
+ try{img=await loadImageFile(file);ox=0;oy=0;render();lc.start(img,"Reading photo");lc.stage("Making form photo",70);lc.finish();document.getElementById("go").disabled=false;
   document.getElementById("sheetBtn").disabled=false;document.getElementById("goPdf").disabled=false;document.getElementById("sheetPdf").disabled=false;document.getElementById("sheetPdfA4").disabled=false;showResult(result,"Photo loaded. Drag to position, then download at exact form size.");
  }catch(e){showResult(result,"⚠ "+e.message);}});
 document.getElementById("go").onclick=async function(){
  if(!cur.w||!cur.h||!cur.max){showResult(result,"⚠ Enter valid width, height and max KB.");return;}
- var c=buildCur();
+ var c=buildCur();lc.busy("Making your photo");
  try{var r=await compressToRange(c,cur.min,cur.max,{fixedW:cur.w,fixedH:cur.h});
   downloadBlob(r.blob,"form-photo.jpg");
   showResult(result,"Downloaded ✓ "+cur.w+"×"+cur.h+" px, <b>"+kb(r.blob.size)+"</b>"+(cur.min?" (required "+cur.min+"–"+cur.max+" KB)":" (limit "+cur.max+" KB)")+".");
- }catch(e){showResult(result,"⚠ "+e.message);}};
+  lc.finish();
+ }catch(e){lc.fail();showResult(result,"⚠ "+e.message);}};
 document.getElementById("sheetBtn").onclick=async function(){if(!img||!cur)return;
  try{var lay=printSheetLayout(cur.w,cur.h);var blob=await makePrintSheet4(buildCur());
   downloadBlob(blob,"form-photo-4-photo-sheet.jpg");
