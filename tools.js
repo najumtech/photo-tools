@@ -155,49 +155,185 @@ function applyEnhance(canvas,opts){
 // ---- Background-removal edge refinement (shared) ----
 // Input: source canvas + grayscale mask canvas (white = person).
 // edge01: 0 = keep soft edge, 1 = tighter cut (removes fringe/halo).
-// Steps: alpha curve (pushes faint fringe to transparent), 1px feather,
-// colour decontamination on semi-transparent edge pixels.
-function refineCutout(srcCanvas,maskCanvas,edge01){
+// mode: "portrait" (default) or "hair" (flowing/fine hair, busy background).
+//
+// Why v1 left green fringe on flowing hair: semi-transparent edge pixels
+// still carried the old background colour, and decontamination blended them
+// toward a blurred copy of the WHOLE photo (background included), so a green
+// background stayed green. Full-strength feathering also re-spread alpha
+// into the gaps between strands, leaving messy semi-transparent patches.
+//
+// v2: steeper alpha curve (hair mode steeper), partial morphological choke
+// (min-filter blend) to thin the halo, light feather blend only, isolated
+// speck removal, and true colour decontamination: foreground colour is
+// diffused outward from opaque pixels (nearest-first BFS layers, distance
+// limited) and edge pixels are pulled toward that estimated foreground
+// colour, strongest where alpha is lowest. Transparent pixels also receive
+// the foreground colour so PNG downscaling cannot resurrect a halo.
+function refinePixels(src,mask,w,h,edge01,mode){
+  var hair=(mode==="hair");
+  var out=new Uint8ClampedArray(src);
+  var alpha=new Float32Array(w*h);
+  var lo=hair?0.06+edge01*0.22:0.05+edge01*0.27;
+  var hi=hair?0.86-edge01*0.22:0.92-edge01*0.27;
+  if(hi<lo+0.12)hi=lo+0.12;
+  var gamma=hair?1.10:1.05;
+  for(var i=0;i<w*h;i++){
+    var a=mask[i];
+    a=Math.min(1,Math.max(0,(a-lo)/(hi-lo)));
+    a=a*a*(3-2*a); // smoothstep
+    alpha[i]=Math.pow(a,gamma);
+  }
+  // choke: blend toward 3x3 min-filter (erode) to thin halo/fringe
+  var eroded=new Float32Array(w*h),erodeTmp=new Float32Array(w*h);
+  for(var y=0;y<h;y++){var row=y*w;
+    for(var x=0;x<w;x++){
+      var m=alpha[row+x];
+      if(x>0&&alpha[row+x-1]<m)m=alpha[row+x-1];
+      if(x<w-1&&alpha[row+x+1]<m)m=alpha[row+x+1];
+      erodeTmp[row+x]=m;
+    }}
+  for(var y1=0;y1<h;y1++){var row1=y1*w;
+    for(var x1=0;x1<w;x1++){
+      var m1=erodeTmp[row1+x1];
+      if(y1>0&&erodeTmp[row1-w+x1]<m1)m1=erodeTmp[row1-w+x1];
+      if(y1<h-1&&erodeTmp[row1+w+x1]<m1)m1=erodeTmp[row1+w+x1];
+      eroded[row1+x1]=m1;
+    }}
+  var chokeK=hair?0.10+edge01*0.22:0.15+edge01*0.35;
+  for(var i2=0;i2<w*h;i2++)alpha[i2]=alpha[i2]*(1-chokeK)+eroded[i2]*chokeK;
+  // light feather: blend with radius-1 box blur (never full strength,
+  // full blur re-creates the semi-transparent band we just removed)
+  var blur=new Float32Array(w*h),tmp=new Float32Array(w*h);
+  for(var y3=0;y3<h;y3++)for(var x3=0;x3<w;x3++){
+    var s=0,n=0;
+    for(var k=-1;k<=1;k++){var xx3=x3+k;if(xx3>=0&&xx3<w){s+=alpha[y3*w+xx3];n++;}}
+    tmp[y3*w+x3]=s/n;
+  }
+  for(var y4=0;y4<h;y4++)for(var x4=0;x4<w;x4++){
+    var s4=0,n4=0;
+    for(var k4=-1;k4<=1;k4++){var yy4=y4+k4;if(yy4>=0&&yy4<h){s4+=tmp[yy4*w+x4];n4++;}}
+    blur[y4*w+x4]=s4/n4;
+  }
+  var featherK=hair?0.35:0.35;
+  for(var i3=0;i3<w*h;i3++){
+    alpha[i3]=alpha[i3]*(1-featherK)+blur[i3]*featherK;
+    if(alpha[i3]<0.045)alpha[i3]=0;
+  }
+  // kill isolated specks: faint pixel with no solid neighbour
+  var speck=new Uint8Array(w*h);
+  for(var y5=1;y5<h-1;y5++)for(var x5=1;x5<w-1;x5++){
+    var idx5=y5*w+x5,a5=alpha[idx5];
+    if(a5>0&&a5<0.55){
+      var mx=0;
+      for(var dy5=-1;dy5<=1;dy5++)for(var dx5=-1;dx5<=1;dx5++){
+        var v5=alpha[(y5+dy5)*w+(x5+dx5)];if(v5>mx)mx=v5;}
+      if(mx<0.55)speck[idx5]=1;
+    }
+  }
+  for(var i4=0;i4<w*h;i4++)if(speck[i4])alpha[i4]=0;
+  // global background colour estimate from transparent area
+  var bgR=0,bgG=0,bgB=0,bgN=0;
+  for(var bi=0;bi<w*h;bi+=7){
+    if(mask[bi]<0.03){bgR+=src[bi*4];bgG+=src[bi*4+1];bgB+=src[bi*4+2];bgN++;}
+  }
+  if(bgN){bgR/=bgN;bgG/=bgN;bgB/=bgN;}
+  // foreground colour diffusion from solid pixels (BFS layers). Seed
+  // colours are background-unmixed first, so a strand core that still
+  // contains green background does not spread green to its neighbours.
+  var knownAt=hair?0.75:0.92;
+  var fg=new Float32Array(w*h*3),known=new Uint8Array(w*h);
+  var edgeList=[];
+  var fgMeanR=0,fgMeanG=0,fgMeanB=0,fgMeanN=0;
+  for(var i5=0;i5<w*h;i5++){
+    if(alpha[i5]>=knownAt){
+      known[i5]=1;
+      var den=Math.max(alpha[i5],0.75);
+      fg[i5*3]=Math.min(255,Math.max(0,(src[i5*4]-(1-alpha[i5])*bgR)/den));
+      fg[i5*3+1]=Math.min(255,Math.max(0,(src[i5*4+1]-(1-alpha[i5])*bgG)/den));
+      fg[i5*3+2]=Math.min(255,Math.max(0,(src[i5*4+2]-(1-alpha[i5])*bgB)/den));
+      if(i5%7===0){fgMeanR+=fg[i5*3];fgMeanG+=fg[i5*3+1];fgMeanB+=fg[i5*3+2];fgMeanN++;}
+    }else if(alpha[i5]>0){
+      edgeList.push(i5);
+    }
+  }
+  if(fgMeanN){fgMeanR/=fgMeanN;fgMeanG/=fgMeanN;fgMeanB/=fgMeanN;}
+  // add the transparent ring touching the subject so those pixels also
+  // receive foreground colour (invisible, prevents downscale halo)
+  for(var ry=1;ry<h-1;ry++)for(var rx=1;rx<w-1;rx++){
+    var rp=ry*w+rx;
+    if(alpha[rp]===0&&(alpha[rp-1]>0||alpha[rp+1]>0||alpha[rp-w]>0||alpha[rp+w]>0))
+      edgeList.push(rp);
+  }
+  var maxDist=hair?12:8;
+  for(var dist=0;dist<maxDist&&edgeList.length;dist++){
+    var next=[];
+    for(var e=0;e<edgeList.length;e++){
+      var p=edgeList[e],px=p%w,py=(p-px)/w;
+      var r=0,g=0,b=0,cnt=0;
+      if(px>0&&known[p-1]){r+=fg[(p-1)*3];g+=fg[(p-1)*3+1];b+=fg[(p-1)*3+2];cnt++;}
+      if(px<w-1&&known[p+1]){r+=fg[(p+1)*3];g+=fg[(p+1)*3+1];b+=fg[(p+1)*3+2];cnt++;}
+      if(py>0&&known[p-w]){r+=fg[(p-w)*3];g+=fg[(p-w)*3+1];b+=fg[(p-w)*3+2];cnt++;}
+      if(py<h-1&&known[p+w]){r+=fg[(p+w)*3];g+=fg[(p+w)*3+1];b+=fg[(p+w)*3+2];cnt++;}
+      if(cnt){
+        fg[p*3]=r/cnt;fg[p*3+1]=g/cnt;fg[p*3+2]=b/cnt;
+        p=-p-1; // mark filled this layer, applied after layer completes
+        edgeList[e]=p;
+      }else next.push(p);
+    }
+    // apply this layer's fills so colour spreads nearest-first only
+    for(var e2=0;e2<edgeList.length;e2++){
+      var q=edgeList[e2];
+      if(q<0)known[-q-1]=2;
+    }
+    edgeList=next;
+  }
+  // decontaminate edge band toward diffused foreground colour. Where
+  // diffusion cannot reach (false-alpha patch centres between strands),
+  // unmixing would saturate the background colour, so those pixels are
+  // pulled toward a desaturated subject-average tone instead.
+  var baseStrength=hair?0.85+edge01*0.15:0.50+edge01*0.40;
+  for(var i6=0;i6<w*h;i6++){
+    var av=alpha[i6],o=i6*4;
+    if(av>0&&av<0.92){
+      var denom=Math.max(av,0.25);
+      var ur=Math.min(255,Math.max(0,(src[o]-(1-av)*bgR)/denom));
+      var ug=Math.min(255,Math.max(0,(src[o+1]-(1-av)*bgG)/denom));
+      var ub=Math.min(255,Math.max(0,(src[o+2]-(1-av)*bgB)/denom));
+      var tr,tg,tb;
+      if(known[i6]>=1){
+        tr=ur*0.15+fg[i6*3]*0.85;
+        tg=ug*0.15+fg[i6*3+1]*0.85;
+        tb=ub*0.15+fg[i6*3+2]*0.85;
+      }else{
+        var grey=0.299*src[o]+0.587*src[o+1]+0.114*src[o+2];
+        tr=grey*0.5+fgMeanR*0.5;
+        tg=grey*0.5+fgMeanG*0.5;
+        tb=grey*0.5+fgMeanB*0.5;
+      }
+      var strength=hair?baseStrength:Math.min(1,(1-av)*1.35)*baseStrength;
+      out[o]=src[o]*(1-strength)+tr*strength;
+      out[o+1]=src[o+1]*(1-strength)+tg*strength;
+      out[o+2]=src[o+2]*(1-strength)+tb*strength;
+    }else if(av===0&&known[i6]===2){
+      // transparent pixel: store foreground colour (invisible, but stops
+      // halo when the PNG is downscaled or re-composited)
+      out[o]=fg[i6*3];out[o+1]=fg[i6*3+1];out[o+2]=fg[i6*3+2];
+    }
+    out[o+3]=Math.round(av*255);
+  }
+  return out;
+}
+function refineCutout(srcCanvas,maskCanvas,edge01,mode){
   var w=srcCanvas.width,h=srcCanvas.height;
   var mc=makeCanvas(w,h),mx=mc.getContext("2d");
   mx.imageSmoothingEnabled=true;mx.imageSmoothingQuality="high";
   mx.drawImage(maskCanvas,0,0,w,h);
   var md=mx.getImageData(0,0,w,h).data;
-  var alpha=new Float32Array(w*h);
-  var lo=0.06+edge01*0.30,hi=0.94-edge01*0.30;
-  for(var i=0;i<w*h;i++){
-    var a=md[i*4]/255;
-    a=Math.min(1,Math.max(0,(a-lo)/(hi-lo)));
-    alpha[i]=a*a*(3-2*a); // smoothstep keeps a soft band, kills faint halo
-  }
-  // feather: separable box blur, radius 1 (2 on large photos)
-  var r=w>1600?2:1,tmp=new Float32Array(w*h);
-  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
-    var s=0,n=0;
-    for(var k=-r;k<=r;k++){var xx=x+k;if(xx>=0&&xx<w){s+=alpha[y*w+xx];n++;}}
-    tmp[y*w+x]=s/n;
-  }
-  for(var y2=0;y2<h;y2++)for(var x2=0;x2<w;x2++){
-    var s2=0,n2=0;
-    for(var k2=-r;k2<=r;k2++){var yy=y2+k2;if(yy>=0&&yy<h){s2+=tmp[yy*w+x2];n2++;}}
-    alpha[y2*w+x2]=s2/n2;
-  }
-  // blurred foreground estimate for decontamination (downscale/upscale)
-  var small=makeCanvas(Math.max(2,w>>3),Math.max(2,h>>3));
-  small.getContext("2d").drawImage(srcCanvas,0,0,small.width,small.height);
-  var blurC=makeCanvas(w,h),bx=blurC.getContext("2d");
-  bx.imageSmoothingEnabled=true;bx.drawImage(small,0,0,w,h);
+  var mask=new Float32Array(w*h);
+  for(var i=0;i<w*h;i++)mask[i]=md[i*4]/255;
   var sd=srcCanvas.getContext("2d").getImageData(0,0,w,h);
-  var bd=bx.getImageData(0,0,w,h).data,p=sd.data;
-  for(var j=0;j<w*h;j++){
-    var av=alpha[j],idx=j*4;
-    if(av>0.02&&av<0.98){ // edge band: pull colour away from old background
-      p[idx]=p[idx]*0.35+bd[idx]*0.65;
-      p[idx+1]=p[idx+1]*0.35+bd[idx+1]*0.65;
-      p[idx+2]=p[idx+2]*0.35+bd[idx+2]*0.65;
-    }
-    p[idx+3]=Math.round(av*255);
-  }
+  sd.data.set(refinePixels(sd.data,mask,w,h,edge01,mode));
   var out=makeCanvas(w,h);
   out.getContext("2d").putImageData(sd,0,0);
   return out;
