@@ -72,7 +72,7 @@ function setupDrop(dropEl,inputEl,onFile){
   dropEl.addEventListener("click",function(){inputEl.click()});
   inputEl.addEventListener("change",function(){if(inputEl.files[0])onFile(inputEl.files[0])});
   ["dragover","dragleave","drop"].forEach(function(ev){dropEl.addEventListener(ev,function(e){
-    e.preventDefault();dropEl.style.background=ev==="dragover"?"#dff0e8":"#f4faf7";
+    e.preventDefault();dropEl.style.background=ev==="dragover"?"rgba(16,217,163,.22)":"";
     if(ev==="drop"&&e.dataTransfer.files[0])onFile(e.dataTransfer.files[0]);})});
 }
 function showResult(el,html){el.style.display="block";el.innerHTML=html}
@@ -91,4 +91,114 @@ async function padJpegToMin(canvas,minB,maxB){
   var out=new Blob(parts,{type:"image/jpeg"});
   if(out.size<minB||out.size>maxB)return null;
   return{blob:out,width:canvas.width,height:canvas.height,quality:1};
+}
+
+// ---- 4-photo ready-made print sheet: 1800x1200 px = 4x6 inch at 300 DPI ----
+function printSheetLayout(w,h){
+  var SW=1800,SH=1200;
+  if(2*w<=SW&&2*h<=SH){ // exact copy size preserved
+    var gapX=Math.min(40,SW-2*w),gapY=Math.min(40,SH-2*h);
+    return{sheetW:SW,sheetH:SH,copyW:w,copyH:h,scaled:false,
+      x0:Math.round((SW-(2*w+gapX))/2),y0:Math.round((SH-(2*h+gapY))/2),gapX:gapX,gapY:gapY};
+  }
+  var s=Math.min(860/w,560/h),cw=Math.round(w*s),ch=Math.round(h*s);
+  var gx=Math.min(40,SW-2*cw),gy=Math.min(40,SH-2*ch);
+  return{sheetW:SW,sheetH:SH,copyW:cw,copyH:ch,scaled:true,
+    x0:Math.round((SW-(2*cw+gx))/2),y0:Math.round((SH-(2*ch+gy))/2),gapX:gx,gapY:gy};
+}
+async function makePrintSheet4(srcCanvas){
+  var lay=printSheetLayout(srcCanvas.width,srcCanvas.height);
+  var c=makeCanvas(lay.sheetW,lay.sheetH),x=c.getContext("2d");
+  x.fillStyle="#fff";x.fillRect(0,0,lay.sheetW,lay.sheetH);
+  for(var r=0;r<2;r++)for(var col=0;col<2;col++){
+    var px=lay.x0+col*(lay.copyW+lay.gapX),py=lay.y0+r*(lay.copyH+lay.gapY);
+    x.drawImage(srcCanvas,px,py,lay.copyW,lay.copyH);
+    x.strokeStyle="#9aa3b2";x.lineWidth=2;x.setLineDash([12,8]);
+    x.strokeRect(px+1,py+1,lay.copyW-2,lay.copyH-2);x.setLineDash([]);
+  }
+  return canvasToBlob(c,0.95);
+}
+// ---- Light enhancement: natural correction only, no face-shape change ----
+var ENHANCE_AUTO={brightness:8,contrast:10,saturation:12,warmth:4,sharpness:25};
+var ENHANCE_SKIN={brightness:6,contrast:4,saturation:8,warmth:10,sharpness:10};
+var ENHANCE_RESET={brightness:0,contrast:0,saturation:0,warmth:0,sharpness:0};
+function applyEnhance(canvas,opts){
+  opts=opts||{};
+  var br=opts.brightness||0,ct=opts.contrast||0,sa=opts.saturation||0,
+      wa=opts.warmth||0,sh=opts.sharpness||0;
+  if(!br&&!ct&&!sa&&!wa&&!sh)return canvas; // reset = identity
+  var x=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+  var d=x.getImageData(0,0,w,h),p=d.data;
+  var cf=1+ct/100,sf=1+sa/100;
+  for(var i=0;i<p.length;i+=4){
+    var r=(p[i]-128)*cf+128+br+wa*0.6,
+        g=(p[i+1]-128)*cf+128+br,
+        b=(p[i+2]-128)*cf+128+br-wa*0.6;
+    var gray=0.299*r+0.587*g+0.114*b;
+    p[i]=Math.min(255,Math.max(0,gray+(r-gray)*sf));
+    p[i+1]=Math.min(255,Math.max(0,gray+(g-gray)*sf));
+    p[i+2]=Math.min(255,Math.max(0,gray+(b-gray)*sf));
+  }
+  if(sh>0&&w>2&&h>2){
+    var src=new Uint8ClampedArray(p),a=(sh/100)*0.5;
+    for(var yy=1;yy<h-1;yy++)for(var xx=1;xx<w-1;xx++){
+      var idx=(yy*w+xx)*4;
+      for(var ch=0;ch<3;ch++){
+        var v=src[idx+ch]*(1+4*a)-a*(src[idx-w*4+ch]+src[idx+w*4+ch]+src[idx-4+ch]+src[idx+4+ch]);
+        p[idx+ch]=Math.min(255,Math.max(0,v));
+      }
+    }
+  }
+  x.putImageData(d,0,0);return canvas;
+}
+
+// ---- Background-removal edge refinement (shared) ----
+// Input: source canvas + grayscale mask canvas (white = person).
+// edge01: 0 = keep soft edge, 1 = tighter cut (removes fringe/halo).
+// Steps: alpha curve (pushes faint fringe to transparent), 1px feather,
+// colour decontamination on semi-transparent edge pixels.
+function refineCutout(srcCanvas,maskCanvas,edge01){
+  var w=srcCanvas.width,h=srcCanvas.height;
+  var mc=makeCanvas(w,h),mx=mc.getContext("2d");
+  mx.imageSmoothingEnabled=true;mx.imageSmoothingQuality="high";
+  mx.drawImage(maskCanvas,0,0,w,h);
+  var md=mx.getImageData(0,0,w,h).data;
+  var alpha=new Float32Array(w*h);
+  var lo=0.06+edge01*0.30,hi=0.94-edge01*0.30;
+  for(var i=0;i<w*h;i++){
+    var a=md[i*4]/255;
+    a=Math.min(1,Math.max(0,(a-lo)/(hi-lo)));
+    alpha[i]=a*a*(3-2*a); // smoothstep keeps a soft band, kills faint halo
+  }
+  // feather: separable box blur, radius 1 (2 on large photos)
+  var r=w>1600?2:1,tmp=new Float32Array(w*h);
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
+    var s=0,n=0;
+    for(var k=-r;k<=r;k++){var xx=x+k;if(xx>=0&&xx<w){s+=alpha[y*w+xx];n++;}}
+    tmp[y*w+x]=s/n;
+  }
+  for(var y2=0;y2<h;y2++)for(var x2=0;x2<w;x2++){
+    var s2=0,n2=0;
+    for(var k2=-r;k2<=r;k2++){var yy=y2+k2;if(yy>=0&&yy<h){s2+=tmp[yy*w+x2];n2++;}}
+    alpha[y2*w+x2]=s2/n2;
+  }
+  // blurred foreground estimate for decontamination (downscale/upscale)
+  var small=makeCanvas(Math.max(2,w>>3),Math.max(2,h>>3));
+  small.getContext("2d").drawImage(srcCanvas,0,0,small.width,small.height);
+  var blurC=makeCanvas(w,h),bx=blurC.getContext("2d");
+  bx.imageSmoothingEnabled=true;bx.drawImage(small,0,0,w,h);
+  var sd=srcCanvas.getContext("2d").getImageData(0,0,w,h);
+  var bd=bx.getImageData(0,0,w,h).data,p=sd.data;
+  for(var j=0;j<w*h;j++){
+    var av=alpha[j],idx=j*4;
+    if(av>0.02&&av<0.98){ // edge band: pull colour away from old background
+      p[idx]=p[idx]*0.35+bd[idx]*0.65;
+      p[idx+1]=p[idx+1]*0.35+bd[idx+1]*0.65;
+      p[idx+2]=p[idx+2]*0.35+bd[idx+2]*0.65;
+    }
+    p[idx+3]=Math.round(av*255);
+  }
+  var out=makeCanvas(w,h);
+  out.getContext("2d").putImageData(sd,0,0);
+  return out;
 }
