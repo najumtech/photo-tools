@@ -152,6 +152,253 @@ function applyEnhance(canvas,opts){
   x.putImageData(d,0,0);return canvas;
 }
 
+
+
+// Detect a camera date/time stamp: small bright text-like pixels in the
+// bottom-right corner over a darker surround. Conservative on purpose —
+// a false positive would crop 6% off a clean photo, so both the bright
+// fraction and the surround darkness must look like stamped text.
+function detectDateStampPixels(data,w,h){
+  var x0=Math.floor(w*0.52),y0=Math.floor(h*0.925);
+  var bright=0,total=0,lumSum=0;
+  for(var y=y0;y<h;y++)for(var x=x0;x<w;x++){
+    var i=(y*w+x)*4;
+    var lum=0.299*data[i]+0.587*data[i+1]+0.114*data[i+2];
+    lumSum+=lum;total++;
+    if(lum>205)bright++;
+  }
+  if(!total)return false;
+  var brightFrac=bright/total,meanLum=lumSum/total;
+  return brightFrac>0.004&&brightFrac<0.06&&meanLum<165;
+}
+
+// ---- Main-person selection ----
+// MODNet keeps EVERY person it sees. For passport/ID use only the main
+// (centre) person should remain. Three stages, all on-device, no extra
+// model download:
+//  1. Connected components of the solid mask: keep the component occupying
+//     the centre of the frame (largest as fallback), drop separate people.
+//  2. If everyone merged into one component (touching/overlap), erode the
+//     mask to break narrow bridges, then watershed-assign every solid
+//     pixel to its nearest eroded part and keep the centre part.
+//  3. If still merged (broad overlap, e.g. a person standing right behind
+//     the shoulder), estimate the main head from the top mask rows and
+//     keep a soft zone expanding from that head to the shoulders.
+// Soft edge pixels near the kept subject are preserved so hair/headscarf
+// edges do not get cut tight. Limit (stated on the page): a person who
+// heavily overlaps the main subject can still partly remain; cropping
+// tighter around the main face is the fix.
+function keepMainSubjectMask(mask,w,h){
+  var n=w*h,threshold=0.35;
+  var labels=new Int32Array(n);labels.fill(-1);
+  var queue=new Int32Array(n);
+  function labelComponents(solid){
+    labels.fill(-1);
+    var comps=[];
+    for(var start=0;start<n;start++){
+      if(!solid[start]||labels[start]>=0)continue;
+      var id=comps.length,head=0,tail=0;
+      queue[tail++]=start;labels[start]=id;
+      var area=0,seed=0,minX=w,minY=h,maxX=0,maxY=0,sumX=0,sumY=0;
+      var seedX0=w*0.32,seedX1=w*0.68,seedY0=h*0.12,seedY1=h*0.78;
+      while(head<tail){
+        var p=queue[head++],x=p%w,y=(p-x)/w;
+        area++;sumX+=x;sumY+=y;
+        if(x<minX)minX=x;if(x>maxX)maxX=x;
+        if(y<minY)minY=y;if(y>maxY)maxY=y;
+        if(x>=seedX0&&x<=seedX1&&y>=seedY0&&y<=seedY1)seed++;
+        for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){
+          if(!dx&&!dy)continue;
+          var nx=x+dx,ny=y+dy;
+          if(nx<0||ny<0||nx>=w||ny>=h)continue;
+          var q=ny*w+nx;
+          if(labels[q]<0&&solid[q]){labels[q]=id;queue[tail++]=q;}
+        }
+      }
+      comps.push({id:id,area:area,seed:seed,minX:minX,minY:minY,
+        maxX:maxX,maxY:maxY,cx:sumX/area,cy:sumY/area});
+    }
+    return comps;
+  }
+  function pickMain(comps){
+    var sigArea=Math.max(40,n*0.0015);
+    var sig=comps.filter(function(c){return c.area>=sigArea;});
+    if(!sig.length)sig=comps.slice();
+    var seedNeed=Math.max(20,n*0.002),kept=null;
+    sig.forEach(function(c){
+      if(c.seed>=seedNeed&&(!kept||c.seed>kept.seed||
+        (c.seed===kept.seed&&c.area>kept.area)))kept=c;});
+    if(!kept)sig.forEach(function(c){if(!kept||c.area>kept.area)kept=c;});
+    return{sig:sig,kept:kept};
+  }
+  function distanceTo(isSeed){
+    var INF=30000,d=new Int16Array(n),i,x,y;
+    for(i=0;i<n;i++)d[i]=isSeed(i)?0:INF;
+    for(y=0;y<h;y++)for(x=0;x<w;x++){i=y*w+x;
+      if(x>0&&d[i-1]+1<d[i])d[i]=d[i-1]+1;
+      if(y>0&&d[i-w]+1<d[i])d[i]=d[i-w]+1;}
+    for(y=h-1;y>=0;y--)for(x=w-1;x>=0;x--){i=y*w+x;
+      if(x<w-1&&d[i+1]+1<d[i])d[i]=d[i+1]+1;
+      if(y<h-1&&d[i+w]+1<d[i])d[i]=d[i+w]+1;}
+    return d;
+  }
+  var solid=new Uint8Array(n);
+  for(var i0=0;i0<n;i0++)solid[i0]=mask[i0]>=threshold?1:0;
+  var comps=labelComponents(solid);
+  if(!comps.length)
+    return{mask:mask,info:{components:0,removed:0,keptArea:0,
+      removedArea:0,method:"none"}};
+  var picked=pickMain(comps),sig=picked.sig,kept=picked.kept;
+  var keptSolid=new Uint8Array(n),removedSolid=new Uint8Array(n);
+  var removedCount=0,removedArea=0,method="components";
+  var removedIds={};
+  sig.forEach(function(c){if(c.id!==kept.id)removedIds[c.id]=1;});
+  if(Object.keys(removedIds).length){
+    for(var i1=0;i1<n;i1++){
+      if(labels[i1]===kept.id)keptSolid[i1]=1;
+      else if(removedIds[labels[i1]])removedSolid[i1]=1;
+    }
+    removedCount=Object.keys(removedIds).length;
+    sig.forEach(function(c){if(c.id!==kept.id)removedArea+=c.area;});
+  }else{
+    // Stage 2: erosion split for touching people.
+    var dBg=distanceTo(function(i){return !solid[i];});
+    // Erode harder in steps until touching people split into cores.
+    var baseK=Math.max(4,Math.min(14,Math.round(Math.min(w,h)*0.014)));
+    var eroded=new Uint8Array(n),eComps=[],ePicked=null,eSig=[];
+    for(var kTry=0;kTry<4;kTry++){
+      var erodeK=Math.round(baseK*[1,1.8,2.6,3.4][kTry]);
+      for(var i2=0;i2<n;i2++)eroded[i2]=solid[i2]&&dBg[i2]>erodeK?1:0;
+      eComps=labelComponents(eroded);
+      ePicked=pickMain(eComps);
+      eSig=ePicked.sig.filter(function(c){return c.area>=n*0.004;});
+      if(eSig.length>=2)break;
+    }
+    if(eSig.length>=2&&ePicked.kept){
+      // Watershed: assign every solid pixel to nearest eroded part.
+      var owner=new Int32Array(n);owner.fill(-1);
+      var head2=0,tail2=0;
+      for(var i3=0;i3<n;i3++)
+        if(eroded[i3]){owner[i3]=labels[i3];queue[tail2++]=i3;}
+      while(head2<tail2){
+        var p2=queue[head2++],x2=p2%w,y2=(p2-x2)/w;
+        var nb=[x2>0?p2-1:-1,x2<w-1?p2+1:-1,y2>0?p2-w:-1,y2<h-1?p2+w:-1];
+        for(var k=0;k<4;k++){var q2=nb[k];
+          if(q2>=0&&solid[q2]&&owner[q2]<0){
+            owner[q2]=owner[p2];queue[tail2++]=q2;}}
+      }
+      var eRemoved={};
+      eSig.forEach(function(c){
+        if(c.id!==ePicked.kept.id)eRemoved[c.id]=1;});
+      for(var i4=0;i4<n;i4++){
+        if(owner[i4]===ePicked.kept.id)keptSolid[i4]=1;
+        else if(eRemoved[owner[i4]]){removedSolid[i4]=1;removedArea++;}
+      }
+      removedCount=Object.keys(eRemoved).length;
+      method="erosion-split";
+      kept=ePicked.kept;
+    }
+  }
+  if(!removedCount){
+    // Stage 3: head-guided soft zone for broad overlap.
+    var zone=headZoneMask(mask,w,h,threshold);
+    if(zone){
+      var outZ=new Float32Array(n),removedEst=0;
+      for(var iz=0;iz<n;iz++){
+        outZ[iz]=mask[iz]*zone.factor[iz];
+        if(solid[iz]&&zone.factor[iz]<0.5)removedEst++;
+      }
+      if(removedEst>=n*0.01){
+        return{mask:outZ,info:{components:sig.length,removed:1,
+          keptArea:kept.area-removedEst,removedArea:removedEst,
+          method:"head-zone",
+          keptBox:{minX:kept.minX,minY:kept.minY,
+            maxX:kept.maxX,maxY:kept.maxY}}};
+      }
+    }
+    labelComponents(solid);
+    for(var i5=0;i5<n;i5++)if(labels[i5]===kept.id)keptSolid[i5]=1;
+    method="single";
+  }
+  var dKept=distanceTo(function(i){return !!keptSolid[i];});
+  var dOther=removedCount
+    ?distanceTo(function(i){return !!removedSolid[i];}):null;
+  var fringe=Math.max(3,Math.min(10,Math.round(Math.min(w,h)*0.008)));
+  var out=new Float32Array(n);
+  for(var i6=0;i6<n;i6++){
+    if(keptSolid[i6])out[i6]=mask[i6];
+    else if(!solid[i6]&&dKept[i6]<=fringe&&
+      (!dOther||dKept[i6]<dOther[i6]))out[i6]=mask[i6];
+    else out[i6]=0;
+  }
+  // A second person can merge with the main subject while other small
+  // components also exist; if the kept part is still frame-wide, apply
+  // the head zone as a second pass.
+  if((method==="components"||method==="erosion-split")&&(kept.maxX-kept.minX)>w*0.70){
+    var zone2=headZoneMask(mask,w,h,threshold);
+    if(zone2){
+      var removedEst2=0;
+      for(var iz2=0;iz2<n;iz2++)
+        if(keptSolid[iz2]&&zone2.factor[iz2]<0.5)removedEst2++;
+      if(removedEst2>=n*0.03){
+        for(var iz3=0;iz3<n;iz3++)out[iz3]*=zone2.factor[iz3];
+        removedCount++;removedArea+=removedEst2;
+        method="components+head-zone";
+      }
+    }
+  }
+  return{mask:out,info:{components:sig.length,removed:removedCount,
+    keptArea:kept.area,removedArea:removedArea,method:method,
+    keptBox:{minX:kept.minX,minY:kept.minY,maxX:kept.maxX,maxY:kept.maxY}}};
+}
+// Estimate the main head from solid-mask runs in the top part of the frame
+// and build a soft keep-zone: narrow at the head, widening to the shoulders.
+// Returns null when no confident head is found (caller keeps the mask).
+function headZoneMask(mask,w,h,threshold){
+  var top=-1;
+  for(var y=0;y<h&&top<0;y++){
+    var cnt=0;
+    for(var x=0;x<w;x++)if(mask[y*w+x]>=threshold)cnt++;
+    if(cnt>=w*0.06)top=y;
+  }
+  if(top<0)return null;
+  // Best head run: wide, near centre, in the top 40% of the frame.
+  var best=null,yEnd=Math.min(h,top+Math.round(h*0.40));
+  for(var y2=top;y2<yEnd;y2+=2){
+    var runStart=-1;
+    for(var x2=0;x2<=w;x2++){
+      var on=x2<w&&mask[y2*w+x2]>=threshold;
+      if(on&&runStart<0)runStart=x2;
+      if(!on&&runStart>=0){
+        var runW=x2-runStart,cx=(runStart+x2)/2;
+        if(runW>=w*0.10&&runW<=w*0.55){
+          var centrality=1-Math.abs(cx-w/2)/(w/2);
+          var score=runW*(0.45+0.55*centrality);
+          if(!best||score>best.score)
+            best={cx:cx,headW:runW,score:score,y:y2};
+        }
+        runStart=-1;
+      }
+    }
+  }
+  if(!best||best.cx<w*0.22||best.cx>w*0.78)return null;
+  var headW=best.headW,cx=best.cx;
+  var chinY=Math.min(h,top+headW*1.25);
+  var factor=new Float32Array(w*h);
+  var feather=Math.max(6,w*0.015);
+  for(var yy=0;yy<h;yy++){
+    var t=yy<=chinY?0:Math.min(1,(yy-chinY)/Math.max(1,h-chinY));
+    var smooth=t*t*(3-2*t);
+    var half=headW*(0.47+0.51*Math.pow(t,1.5)); // head -> shoulders
+    if(yy<top)half=headW*0.47;
+    for(var xx=0;xx<w;xx++){
+      var dist=Math.abs(xx-cx)-half;
+      var f=dist<=0?1:Math.max(0,1-dist/feather);factor[yy*w+xx]=f*f;
+    }
+  }
+  return{factor:factor,cx:cx,headW:headW,top:top};
+}
+
 // ---- Background-removal edge refinement (shared) ----
 // Input: source canvas + grayscale mask canvas (white = person).
 // edge01: 0 = keep soft edge, 1 = tighter cut (removes fringe/halo).
@@ -324,7 +571,7 @@ function refinePixels(src,mask,w,h,edge01,mode){
   }
   return out;
 }
-function refineCutout(srcCanvas,maskCanvas,edge01,mode){
+function refineCutout(srcCanvas,maskCanvas,edge01,mode,mainOnly){
   var w=srcCanvas.width,h=srcCanvas.height;
   var mc=makeCanvas(w,h),mx=mc.getContext("2d");
   mx.imageSmoothingEnabled=true;mx.imageSmoothingQuality="high";
@@ -332,10 +579,13 @@ function refineCutout(srcCanvas,maskCanvas,edge01,mode){
   var md=mx.getImageData(0,0,w,h).data;
   var mask=new Float32Array(w*h);
   for(var i=0;i<w*h;i++)mask[i]=md[i*4]/255;
+  var mainInfo=null;
+  if(mainOnly){var sel=keepMainSubjectMask(mask,w,h);mask=sel.mask;mainInfo=sel.info;}
   var sd=srcCanvas.getContext("2d").getImageData(0,0,w,h);
   sd.data.set(refinePixels(sd.data,mask,w,h,edge01,mode));
   var out=makeCanvas(w,h);
   out.getContext("2d").putImageData(sd,0,0);
+  out.mainSubjectInfo=mainInfo;
   return out;
 }
 

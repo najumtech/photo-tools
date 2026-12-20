@@ -21,14 +21,14 @@
 <p><label>Zoom <input type="range" id="zoom" min="100" max="300" value="100" style="width:200px"></label></p>
 <h2>3. Background</h2>
 <p class="note">This page crops to exact size. To <b>change</b> the background colour (white/blue/cream/grey), first use the <a href="background-remover.html">Background Remover</a>, download, then crop here. For bulk studio work use <a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Photo Studio passport photo maker for Windows</a>.</p>
-<div class="enhance" aria-label="Light photo enhancement">
+<details class="more-options"><summary>More options — enhance (optional)</summary><div class="enhance" aria-label="Light photo enhancement">
 <p><b>Enhance (optional, light only)</b> <span class="note">Natural correction only. No face-shape change.</span></p>
 <div class="enh-grid">
 <label>Brightness <input type="range" id="ppBright" min="-50" max="50" value="0"></label>
 <label>Contrast <input type="range" id="ppContrast" min="-50" max="50" value="0"></label>
 <label>Saturation <input type="range" id="ppSat" min="-50" max="50" value="0"></label>
 <label>Sharpness <input type="range" id="ppSharp" min="0" max="100" value="0"></label></div>
-<p><button class="preset" type="button" id="ppAuto">Auto Enhance</button><button class="preset" type="button" id="ppSkin">Skin Tone</button><button class="preset" type="button" id="ppReset">Reset</button></p></div><p class="note">Official guidance expects an <b>unaltered</b> photo that shows your current appearance. Heavy editing can cause rejection — light correction only, and confirm the official guidance for your country. No guaranteed acceptance.</p><h2>4. Download</h2>
+<p><button class="preset" type="button" id="ppAuto">Auto Enhance</button><button class="preset" type="button" id="ppSkin">Skin Tone</button><button class="preset" type="button" id="ppReset">Reset</button></p></div></details><p class="note">Official guidance expects an <b>unaltered</b> photo that shows your current appearance. Heavy editing can cause rejection — light correction only, and confirm the official guidance for your country. No guaranteed acceptance.</p><h2>4. Download</h2>
 <p><label>File size: </label><select id="kbSel"><option value="0">Best quality</option><option value="20">≤ 20 KB</option><option value="50">≤ 50 KB</option><option value="100">≤ 100 KB</option><option value="200">≤ 200 KB</option></select></p>
 <button class="btn" id="go" disabled>Download Passport Photo JPG</button> <button class="btn" id="ppPdf" disabled>Download PDF (exact photo size)</button> <button class="btn gold" id="ppSheet" disabled>4 photos ready-made print sheet — download and print</button> <button class="btn" id="ppSheetPdf" disabled>4-photo sheet PDF (4×6 inch)</button> <button class="btn" id="ppSheetPdfA4" disabled>4-photo sheet PDF (A4)</button><p class="note">Print sheet JPG: 1800×1200 px (4×6 inch at 300 DPI), 4 copies with cut lines. PDF export: single-photo PDF page is exactly the selected country size; sheet PDF is exact 4×6 inch or A4. PDF suits print shops and portals that accept PDF; for photo-upload fields, JPG is still recommended. No guaranteed acceptance. Print at 100% / actual size, not “fit to page”. If a country size does not fit 4-up at full size, copies are scaled and the result message says so.</p></div>
 <h2>Passport photo size by country — all countries</h2>

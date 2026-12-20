@@ -183,3 +183,16 @@ padding:5px 11px;border-radius:999px;background:rgba(245,197,66,.08)}
 .curiosity-cta{display:inline-flex;align-items:center;gap:6px;margin-top:14px;color:#7cf7d4;font-weight:900;font-size:16px;transition:.25s}
 .curiosity-card:hover .curiosity-cta,.curiosity-card:focus-visible .curiosity-cta{color:var(--gold);transform:translateX(4px)}
 .curiosity-trust{display:block;margin-top:7px;color:var(--mut);font-size:13px;font-weight:700}
+
+/* 1-click simplicity */
+.btn.big{font-size:1.15rem;padding:16px 26px;border-radius:16px;margin:6px 8px 6px 0}
+#bgBtns .preset{font-size:1.05rem;padding:14px 22px;border-radius:999px;margin:4px}
+details.more-options{margin:18px 0;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:6px 16px;background:rgba(255,255,255,.03)}
+details.more-options>summary{cursor:pointer;font-weight:800;padding:12px 0;font-size:1.02rem}
+details.more-options[open]>summary{margin-bottom:6px}
+
+/* user-friendly: sticky download, big tap targets */
+.sticky-actions{position:sticky;bottom:10px;z-index:5;background:rgba(5,11,30,.82);backdrop-filter:blur(8px);border-radius:18px;padding:8px;display:flex;flex-wrap:wrap;gap:4px}
+.drop{min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
+.btn,.preset{min-height:48px}
+@media(max-width:640px){.btn.big{flex:1 1 42%;text-align:center}}

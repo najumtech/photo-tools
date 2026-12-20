@@ -21,14 +21,14 @@
 <div class="drop" id="phDrop"><b>Tap to choose a photo</b><br><span class="note">or drag &amp; drop here (JPG / PNG)</span><input type="file" id="phFile" accept="image/*"></div>
 <canvas class="preview" id="phPreview" style="display:none" aria-label="Photo crop preview"></canvas>
 <p><label>Zoom <input type="range" id="phZoom" min="100" max="300" value="100" style="width:200px"></label> <span class="note">Drag the preview to position your face. Guide lines are preview only — they are not in the download.</span></p>
-<div class="enhance" aria-label="Light photo enhancement">
+<details class="more-options"><summary>More options — enhance (optional)</summary><div class="enhance" aria-label="Light photo enhancement">
 <p><b>Enhance (optional, light only)</b> <span class="note">Natural correction only. No face-shape change.</span></p>
 <div class="enh-grid">
 <label>Brightness <input type="range" id="phBright" min="-50" max="50" value="0"></label>
 <label>Contrast <input type="range" id="phContrast" min="-50" max="50" value="0"></label>
 <label>Saturation <input type="range" id="phSat" min="-50" max="50" value="0"></label>
 <label>Sharpness <input type="range" id="phSharp" min="0" max="100" value="0"></label></div>
-<p><button class="preset" type="button" id="phAuto">Auto Enhance</button><button class="preset" type="button" id="phSkin">Skin Tone</button><button class="preset" type="button" id="phReset">Reset</button></p></div>
+<p><button class="preset" type="button" id="phAuto">Auto Enhance</button><button class="preset" type="button" id="phSkin">Skin Tone</button><button class="preset" type="button" id="phReset">Reset</button></p></div></details>
 <p><button class="btn" id="phGo" disabled>Download DV Photo 600×600 JPG</button> <button class="btn" id="phPdf" disabled>Download PDF (exact photo size)</button>
 <button class="btn gold" id="phSheet" disabled>4 photos ready-made print sheet — download and print</button> <button class="btn" id="phSheetPdf" disabled>4-photo sheet PDF (4×6 inch)</button> <button class="btn" id="phSheetPdfA4" disabled>4-photo sheet PDF (A4)</button><p class="note">PDF export: single-photo PDF page is exactly the photo size; 4-photo sheet PDF is exact 4×6 inch or A4 — print at 100% / actual size and cut on the dashed lines. PDF suits print shops and portals that accept PDF; for photo-upload fields, JPG is still recommended. No guaranteed acceptance.</p></p>
 <p class="note">Print sheet: one JPG, 1800×1200 px (4×6 inch at 300 DPI), 4 copies with cut lines. Print at 100% / actual size, not “fit to page”, so each copy keeps its size where it fits the sheet.</p>
