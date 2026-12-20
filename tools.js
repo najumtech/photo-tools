@@ -1,7 +1,7 @@
 // Najum Labs photo tools — 100% client-side. No photo ever leaves the browser.
 "use strict";
 function loadImageFile(file){return new Promise(function(res,rej){
-  var img=new Image(),url=URL.createObjectURL(file);
+  var img=new Image(),url=URL.createObjectURL(file);img.decoding="async";
   img.onload=function(){URL.revokeObjectURL(url);res(img)};
   img.onerror=function(){URL.revokeObjectURL(url);rej(new Error("Could not read that image. Try a JPG or PNG."))};
   img.src=url;});}
@@ -188,7 +188,43 @@ function detectDateStampPixels(data,w,h){
 // edges do not get cut tight. Limit (stated on the page): a person who
 // heavily overlaps the main subject can still partly remain; cropping
 // tighter around the main face is the fix.
+// Speed: component/distance work runs on a <=640px copy of the mask and
+// the resulting keep-factor is upsampled, so soft full-res edges survive.
+// At 2048px this stage alone cost ~0.5s on desktop CPU (several x on a
+// phone); at 640px it is roughly 10x less work with the same decision.
 function keepMainSubjectMask(mask,w,h){
+  var maxDim=Math.max(w,h);
+  if(maxDim<=700)return keepMainSubjectMaskFull(mask,w,h);
+  var step=maxDim/640,dw=Math.max(2,Math.round(w/step)),
+      dh=Math.max(2,Math.round(h/step));
+  var down=new Float32Array(dw*dh);
+  for(var y=0;y<dh;y++){
+    var sy=Math.min(h-1,Math.round((y+0.5)*step));
+    for(var x=0;x<dw;x++){
+      var sx=Math.min(w-1,Math.round((x+0.5)*step));
+      down[y*dw+x]=mask[sy*w+sx];}}
+  var sel=keepMainSubjectMaskFull(down,dw,dh);
+  if(!sel.info.removed)return{mask:mask,info:sel.info};
+  var factor=new Float32Array(dw*dh);
+  for(var i=0;i<dw*dh;i++){
+    var m=down[i];
+    factor[i]=m>0.02?Math.min(1,sel.mask[i]/m):(sel.mask[i]>0?1:0);}
+  var out=new Float32Array(w*h);
+  var x0s=new Int32Array(w),wxs=new Float32Array(w);
+  for(var x2=0;x2<w;x2++){var fx=Math.min(dw-1,x2/step-0.5);
+    if(fx<0)fx=0;x0s[x2]=Math.floor(fx);wxs[x2]=fx-x0s[x2];}
+  for(var y2=0;y2<h;y2++){
+    var fy=Math.min(dh-1,y2/step-0.5);if(fy<0)fy=0;
+    var yy0=Math.floor(fy),yy1=Math.min(dh-1,yy0+1),wy=fy-yy0;
+    var r0=yy0*dw,r1=yy1*dw,row=y2*w;
+    for(var x3=0;x3<w;x3++){
+      var xx0=x0s[x3],xx1=Math.min(dw-1,xx0+1),wx=wxs[x3];
+      var f=(factor[r0+xx0]*(1-wx)+factor[r0+xx1]*wx)*(1-wy)+
+            (factor[r1+xx0]*(1-wx)+factor[r1+xx1]*wx)*wy;
+      out[row+x3]=mask[row+x3]*f;}}
+  return{mask:out,info:sel.info};
+}
+function keepMainSubjectMaskFull(mask,w,h){
   var n=w*h,threshold=0.35;
   var labels=new Int32Array(n);labels.fill(-1);
   var queue=new Int32Array(n);
@@ -409,8 +445,9 @@ function headZoneMask(mask,w,h,threshold){
 // Desktop pipeline (Engine.cs): ISNet 1024 mask -> RefineAlphaV2 (guided
 // filter band refinement + halo threshold + CleanMask) -> EstimateForeground
 // (blur-fusion, Germer et al.) -> compose. Same maths here in JS.
-function boxBlurFloat(src,w,h,r){
-  var mid=new Float32Array(src.length),dst=new Float32Array(src.length);
+function boxBlurFloat(src,w,h,r,mid,dst){
+  mid=mid||new Float32Array(src.length);
+  dst=dst||new Float32Array(src.length);
   for(var y=0;y<h;y++){var row=y*w,sum=0,cnt=0,x;
     for(x=0;x<=Math.min(r,w-1);x++){sum+=src[row+x];cnt++;}
     for(x=0;x<w;x++){mid[row+x]=sum/cnt;
@@ -480,14 +517,15 @@ function cleanMaskDesktop(a,w,h){
 }
 // Desktop BlurFusion foreground estimation. Planes are Float32 0..1.
 function blurFusionPass(I,a,F,B,w,h,r){
-  var n=w*h,ab=boxBlurFloat(a,w,h,r),tmp=new Float32Array(n);
+  var n=w*h,mid=new Float32Array(n),ab=boxBlurFloat(a,w,h,r,mid),
+      tmp=new Float32Array(n),fa=new Float32Array(n),ba=new Float32Array(n);
   var Fo=[],Bo=[];
   for(var c=0;c<3;c++){
     var i;
     for(i=0;i<n;i++)tmp[i]=F[c][i]*a[i];
-    var fa=boxBlurFloat(tmp,w,h,r);
+    boxBlurFloat(tmp,w,h,r,mid,fa);
     for(i=0;i<n;i++)tmp[i]=B[c][i]*(1-a[i]);
-    var ba=boxBlurFloat(tmp,w,h,r);
+    boxBlurFloat(tmp,w,h,r,mid,ba);
     var fo=new Float32Array(n),bo=new Float32Array(n);
     for(i=0;i<n;i++){
       var fb=fa[i]/(ab[i]+1e-5),bb=ba[i]/(1-ab[i]+1e-5),ai=a[i];
@@ -501,7 +539,7 @@ function blurFusionPass(I,a,F,B,w,h,r){
 // half resolution above 800px and upsample: edge colour is low-frequency,
 // this keeps phones fast; desktop runs full resolution.
 function estimateForegroundDesktop(src,alpha,w,h){
-  var scale=Math.max(w,h)>800?2:1;
+  var scale=Math.max(w,h)>1400?3:(Math.max(w,h)>800?2:1);
   var sw=Math.ceil(w/scale),sh=Math.ceil(h/scale),sn=sw*sh;
   var I=[new Float32Array(sn),new Float32Array(sn),new Float32Array(sn)];
   var a=new Float32Array(sn);
@@ -559,7 +597,30 @@ function refinePixels(src,mask,w,h,edge01,mode){
   // halo threshold, CleanMask. Edge slider maps onto the halo threshold;
   // default 60 gives lo=0.044, desktop uses 0.04.
   var r=Math.max(2,Math.round(Math.max(w,h)/450));
-  alpha=guidedRefineDesktop(gray,alpha,w,h,r,1e-3,hair?0.5:0.65);
+  // Speed: the model mask itself is <=1024px, so above 1000px the guided
+  // band refinement runs at half resolution and is upsampled into the
+  // uncertain band only. Solid/empty pixels are untouched, as desktop.
+  if(Math.max(w,h)>1000){
+    var hw=Math.ceil(w/2),hh=Math.ceil(h/2),hn=hw*hh;
+    var hg=new Float32Array(hn),ha=new Float32Array(hn);
+    for(var hy=0;hy<hh;hy++)for(var hx=0;hx<hw;hx++){
+      var si=Math.min(h-1,hy*2)*w+Math.min(w-1,hx*2),di=hy*hw+hx;
+      hg[di]=gray[si];ha[di]=alpha[si];}
+    var hr=guidedRefineDesktop(hg,ha,hw,hh,Math.max(1,Math.round(r/2)),
+      1e-3,hair?0.5:0.65);
+    for(var fy2=0;fy2<h;fy2++){
+      var gy=Math.min(hh-1,fy2/2),gy0=Math.floor(gy),
+          gy1=Math.min(hh-1,gy0+1),gwy=gy-gy0;
+      for(var fx2=0;fx2<w;fx2++){
+        var idx2=fy2*w+fx2,av0=alpha[idx2];
+        if(av0<=0.02||av0>=0.98)continue;
+        var gx=Math.min(hw-1,fx2/2),gx0=Math.floor(gx),
+            gx1=Math.min(hw-1,gx0+1),gwx=gx-gx0;
+        alpha[idx2]=(hr[gy0*hw+gx0]*(1-gwx)+hr[gy0*hw+gx1]*gwx)*(1-gwy)+
+                    (hr[gy1*hw+gx0]*(1-gwx)+hr[gy1*hw+gx1]*gwx)*gwy;}}
+  }else{
+    alpha=guidedRefineDesktop(gray,alpha,w,h,r,1e-3,hair?0.5:0.65);
+  }
   var lo=hair?0.015+edge01*0.035:0.02+edge01*0.04;
   var scale=1-2*lo;
   for(i=0;i<n;i++){var v=(alpha[i]-lo)/scale;
@@ -569,9 +630,10 @@ function refinePixels(src,mask,w,h,edge01,mode){
   var speck=new Uint8Array(n);
   for(var y=1;y<h-1;y++)for(var x=1;x<w-1;x++){
     var idx=y*w+x,av=alpha[idx];
-    if(av>0&&av<0.55){var mx=0;
-      for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){
-        var vv=alpha[(y+dy)*w+(x+dx)];if(vv>mx)mx=vv;}
+    if(av>0&&av<0.55){
+      var mx=Math.max(alpha[idx-w],alpha[idx+w],alpha[idx-1],alpha[idx+1]);
+      if(mx<0.55)mx=Math.max(mx,alpha[idx-w-1],alpha[idx-w+1],
+        alpha[idx+w-1],alpha[idx+w+1]);
       if(mx<0.55)speck[idx]=1;}}
   for(i=0;i<n;i++){if(speck[i])alpha[i]=0;
     if(alpha[i]<0.02)alpha[i]=0;}
@@ -791,8 +853,9 @@ function liveConvert(preview,opts){
     orig.style.clipPath="inset(0 "+(100-pos)+"% 0 0)";
     handle.style.left=pos+"%";
   }
+  var cachedH=0;
   function paint(ts){
-    var h=wrap.clientHeight||preview.clientHeight||0;
+    var h=cachedH||(cachedH=wrap.clientHeight||preview.clientHeight||0);
     var p=state==="reveal"?revealP:progress;
     if(state==="processing"&&!reduced&&Math.abs(target-progress)<1.5)
       p=progress+Math.sin(ts/320)*1.4; // gentle bob while waiting: alive, not fake-complete
@@ -819,7 +882,11 @@ function liveConvert(preview,opts){
     if(state==="processing"||state==="reveal")
       raf=requestAnimationFrame(frame);
   }
-  function kick(){if(!raf&&!reduced){lastTs=0;raf=requestAnimationFrame(frame);}}
+  function kick(){if(!raf&&!reduced&&!document.hidden){
+    lastTs=0;raf=requestAnimationFrame(frame);}}
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=null;}
+    else if(state==="processing"||state==="reveal")kick();});
   function enterDone(){
     state="done";progress=100;
     show(scan,false);show(tint,false);show(bar,false);
@@ -850,7 +917,7 @@ function liveConvert(preview,opts){
     show(handle,false);show(labelB,false);show(labelA,false);
     if(showOrig)orig.style.clipPath="inset(0 0 0 0)";
     stageEl.textContent=text||"Reading photo";
-    preview.style.display="block";
+    preview.style.display="block";cachedH=0;
     paint(0);kick();
     if(reduced){progress=target;paint(0);}
   }
