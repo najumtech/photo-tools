@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://najumtech.github.io/photo-tools/sitemap.xml

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compress Photo to 20 KB, 50 KB, 100 KB Online Free | Najum Labs</title><meta name="description" content="Compress image to exact KB size free online: 20 KB, 50 KB, 100 KB, 200 KB or custom min-max range for online forms. JPG download, no upload, no watermark.">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html">Najum Labs Photo Tools</a><div class="tag">Free online photo tools — no upload, no login, no watermark</div></header>
+<nav><a href="index.html">All Tools</a><a href="background-remover.html">Background Remover</a><a href="compress-photo-to-kb.html">Compress to KB</a><a href="passport-photo-size.html">Passport Photo Size</a><a href="resize-photo-for-form.html">Resize for Form</a><a href="signature-cleaner.html">Signature Cleaner</a></nav>
+<main><h1>Compress Photo to Exact KB Size — Free Online</h1><p>Online forms demand exact file sizes. Compress your photo to 20 KB, 50 KB, 100 KB, 200 KB, or a min–max range — right in your browser.</p>
+<p class="privacy">🔒 Private by design: your photo never leaves your phone or browser. All processing happens on your device. No upload, no account, no ads.</p>
+<div class="card"><div class="drop" id="drop"><b>Tap to choose a photo</b><br><span class="note">or drag &amp; drop here (JPG / PNG)</span><input type="file" id="file" accept="image/*"></div>
+<canvas class="preview" id="preview" style="display:none"></canvas>
+<div class="result" id="result"></div></div><div class="card"><h2>Choose target size</h2><div id="presets">
+<button class="preset" data-min="0" data-max="20">20 KB</button>
+<button class="preset on" data-min="0" data-max="50">50 KB</button>
+<button class="preset" data-min="0" data-max="100">100 KB</button>
+<button class="preset" data-min="0" data-max="200">200 KB</button>
+<button class="preset" data-min="20" data-max="50">20–50 KB range</button></div>
+<p><label>Custom: min KB <input type="number" id="minKb" value="0" min="0"></label>
+<label> max KB <input type="number" id="maxKb" value="50" min="5"></label></p>
+<button class="btn" id="go" disabled>Compress &amp; Download JPG</button>
+<p class="note">Many forms reject files that are <b>too small</b> as well as too big (for example IBPS photo 20–50 KB). Use a min–max range when your form gives both limits. Applying for a job or admission? See ready-made <a href="resize-photo-for-form.html">form presets</a>.</p></div>
+<h2>Frequently asked questions</h2><details><summary>Why does the form reject my photo?</summary><p>Most portals set a maximum KB, and some also set a minimum. A file outside the range is rejected even if the photo looks fine.</p></details><details><summary>Will quality stay good?</summary><p>The tool first lowers JPEG quality gently, and only shrinks dimensions if needed, so the result stays as clear as the KB limit allows.</p></details><details><summary>Is my photo uploaded?</summary><p>No, compression happens on your device.</p></details>
+</main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Get it free on Microsoft Store</a></p>
+<p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Made by Najum Labs</p></footer>
+<script src="tools.js"></script><script>
+var img=null,preview=document.getElementById("preview"),result=document.getElementById("result");
+document.querySelectorAll("#presets .preset").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll("#presets .preset").forEach(function(x){x.classList.remove("on")});
+ b.classList.add("on");document.getElementById("minKb").value=b.dataset.min;
+ document.getElementById("maxKb").value=b.dataset.max;}});
+setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
+ try{img=await loadImageFile(file);preview.width=img.naturalWidth;preview.height=img.naturalHeight;
+  preview.getContext("2d").drawImage(img,0,0);preview.style.display="block";
+  document.getElementById("go").disabled=false;
+  showResult(result,"Photo loaded: "+img.naturalWidth+"×"+img.naturalHeight+" px, original "+kb(file.size)+". Choose a target and compress.");
+ }catch(e){showResult(result,"⚠ "+e.message);}});
+document.getElementById("go").onclick=async function(){
+ var min=+document.getElementById("minKb").value,max=+document.getElementById("maxKb").value;
+ if(!max||max<5){showResult(result,"⚠ Enter a max KB of at least 5.");return;}
+ if(min>=max&&min>0){showResult(result,"⚠ Min KB must be smaller than max KB.");return;}
+ try{var c=makeCanvas(img.naturalWidth,img.naturalHeight);c.getContext("2d").drawImage(img,0,0);
+  var r=await compressToRange(c,min,max);downloadBlob(r.blob,"compressed-"+max+"kb.jpg");
+  showResult(result,"Done ✓ Downloaded JPG: <b>"+kb(r.blob.size)+"</b>"+(min?" (range "+min+"–"+max+" KB)":" (target ≤ "+max+" KB)")+", "+r.width+"×"+r.height+" px.");
+ }catch(e){showResult(result,"⚠ "+e.message);}};
+</script>
+</body></html>

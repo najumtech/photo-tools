@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resize Photo for Online Form — DGIP, PPSC, FPSC, IBPS + Custom Worldwide | Najum Labs</title><meta name="description" content="Resize photo for online application forms free worldwide: DGIP passport 20 KB, PPSC 25 KB, FPSC 30 KB, Punjab University 200 KB, IBPS photo 20-50 KB, signature 10-20 KB, plus custom pixels/KB for any country. No upload.">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html">Najum Labs Photo Tools</a><div class="tag">Free online photo tools — no upload, no login, no watermark</div></header>
+<nav><a href="index.html">All Tools</a><a href="background-remover.html">Background Remover</a><a href="compress-photo-to-kb.html">Compress to KB</a><a href="passport-photo-size.html">Passport Photo Size</a><a href="resize-photo-for-form.html">Resize for Form</a><a href="signature-cleaner.html">Signature Cleaner</a></nav>
+<main><h1>Resize Photo for Online Form — One-Tap Presets, Worldwide</h1><p>Pick your form preset or enter custom pixels and KB for any country form. Position your photo and download at the exact size the portal demands.</p>
+<p class="privacy">🔒 Private by design: your photo never leaves your phone or browser. All processing happens on your device. No upload, no account, no ads.</p>
+<div class="card"><h2>1. Choose your form</h2><div id="presets">
+<button class="preset on" data-w="413" data-h="531" data-min="0" data-max="20" data-note="DGIP online passport: 35×45 mm, white background, max 20 KB.">DGIP Passport — 20 KB</button>
+<button class="preset" data-w="413" data-h="531" data-min="0" data-max="25" data-note="PPSC: photo under 25 KB, white background.">PPSC — 25 KB</button>
+<button class="preset" data-w="413" data-h="531" data-min="0" data-max="30" data-note="FPSC: photo under 30 KB.">FPSC — 30 KB</button>
+<button class="preset" data-w="413" data-h="531" data-min="0" data-max="200" data-note="Punjab University admission: blue background, up to 200 KB. Set blue background first in the Background Remover.">Punjab University — 200 KB blue</button>
+<button class="preset" data-w="200" data-h="230" data-min="20" data-max="50" data-note="IBPS photo: 200×230 px, 20–50 KB. Too small also fails.">IBPS Photo — 20–50 KB</button>
+<button class="preset" data-w="140" data-h="60" data-min="10" data-max="20" data-note="IBPS signature: 140×60 px, 10–20 KB, white paper black ink. Use the Signature Cleaner for best result.">IBPS Signature — 10–20 KB</button>
+</div><p class="note" id="presetNote"></p>
+<h2>Any other country form — custom size</h2>
+<p><label>Width px <input type="number" id="cw" value="413"></label> <label>Height px <input type="number" id="ch" value="531"></label>
+<label>Min KB <input type="number" id="cmin" value="0"></label> <label>Max KB <input type="number" id="cmax" value="50"></label>
+<button class="preset" id="customBtn">Use custom</button></p>
+<p class="note">Presets checked against official/secondary sources, December 2026. Form rules change — always <b>confirm the current notice</b>. Need a background colour change first? Use the <a href="background-remover.html">Background Remover</a>.</p></div>
+<div class="card"><div class="drop" id="drop"><b>Tap to choose a photo</b><br><span class="note">or drag &amp; drop here (JPG / PNG)</span><input type="file" id="file" accept="image/*"></div>
+<canvas class="preview" id="preview" style="display:none"></canvas>
+<div class="result" id="result"></div></div><div class="card"><h2>2. Position &amp; download</h2>
+<p><label>Zoom <input type="range" id="zoom" min="100" max="300" value="100" style="width:200px"></label></p>
+<button class="btn" id="go" disabled>Resize &amp; Download JPG</button></div>
+<h2>Frequently asked questions</h2><details><summary>Why was my photo rejected for size?</summary><p>Portals check pixels and KB strictly. IBPS even rejects files under 20 KB. These presets hit both limits together.</p></details><details><summary>My form is from another country. Can I use this?</summary><p>Yes — enter your form width, height, min KB and max KB in the custom section.</p></details><details><summary>Are these rules final?</summary><p>Rules change by notice and cycle. Presets were checked in December 2026 — confirm the current notice before submitting.</p></details><details><summary>My form needs a blue background. What do I do?</summary><p>First set the blue background in the free Background Remover, download, then apply the form preset here.</p></details>
+</main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Get it free on Microsoft Store</a></p>
+<p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Made by Najum Labs</p></footer>
+<script src="tools.js"></script><script>
+var img=null,ox=0,oy=0,cur=null,preview=document.getElementById("preview"),result=document.getElementById("result");
+function pick(b){document.querySelectorAll("#presets .preset").forEach(function(x){x.classList.remove("on")});
+ b.classList.add("on");cur={w:+b.dataset.w,h:+b.dataset.h,min:+b.dataset.min,max:+b.dataset.max};
+ document.getElementById("presetNote").textContent=b.dataset.note;render();}
+document.querySelectorAll("#presets .preset").forEach(function(b){b.onclick=function(){pick(b)}});
+document.getElementById("customBtn").onclick=function(){
+ cur={w:+document.getElementById("cw").value,h:+document.getElementById("ch").value,
+      min:+document.getElementById("cmin").value,max:+document.getElementById("cmax").value};
+ document.getElementById("presetNote").textContent="Custom form size for any country: "+cur.w+"×"+cur.h+" px, "+(cur.min?cur.min+"–":"≤ ")+cur.max+" KB. Confirm your form notice.";
+ render();};
+function render(){if(!img||!cur)return;preview.width=cur.w*2;preview.height=cur.h*2;
+ drawCover(preview.getContext("2d"),img,preview.width,preview.height,document.getElementById("zoom").value/100,ox*2,oy*2);
+ preview.style.display="block";}
+document.getElementById("zoom").oninput=render;
+var drag=null;
+preview.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY,ox:ox,oy:oy};preview.setPointerCapture(e.pointerId)});
+preview.addEventListener("pointermove",function(e){if(!drag)return;var s=cur.w/preview.clientWidth;
+ ox=drag.ox+(e.clientX-drag.x)*s;oy=drag.oy+(e.clientY-drag.y)*s;render();});
+preview.addEventListener("pointerup",function(){drag=null});
+setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
+ try{img=await loadImageFile(file);ox=0;oy=0;render();document.getElementById("go").disabled=false;
+  showResult(result,"Photo loaded. Drag to position, then download at exact form size.");
+ }catch(e){showResult(result,"⚠ "+e.message);}});
+document.getElementById("go").onclick=async function(){
+ if(!cur.w||!cur.h||!cur.max){showResult(result,"⚠ Enter valid width, height and max KB.");return;}
+ var c=makeCanvas(cur.w,cur.h);
+ drawCover(c.getContext("2d"),img,cur.w,cur.h,document.getElementById("zoom").value/100,ox,oy);
+ try{var r=await compressToRange(c,cur.min,cur.max,{fixedW:cur.w,fixedH:cur.h});
+  downloadBlob(r.blob,"form-photo.jpg");
+  showResult(result,"Downloaded ✓ "+cur.w+"×"+cur.h+" px, <b>"+kb(r.blob.size)+"</b>"+(cur.min?" (required "+cur.min+"–"+cur.max+" KB)":" (limit "+cur.max+" KB)")+".");
+ }catch(e){showResult(result,"⚠ "+e.message);}};
+pick(document.querySelector("#presets .preset"));
+</script>
+</body></html>

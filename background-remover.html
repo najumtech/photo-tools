@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Background Remover — Remove Background From Photo Free Online | Najum Labs</title><meta name="description" content="Remove background from a person photo free online. White, blue, cream, grey or transparent PNG download. Runs in your browser — photo never uploaded. No watermark.">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html">Najum Labs Photo Tools</a><div class="tag">Free online photo tools — no upload, no login, no watermark</div></header>
+<nav><a href="index.html">All Tools</a><a href="background-remover.html">Background Remover</a><a href="compress-photo-to-kb.html">Compress to KB</a><a href="passport-photo-size.html">Passport Photo Size</a><a href="resize-photo-for-form.html">Resize for Form</a><a href="signature-cleaner.html">Signature Cleaner</a></nav>
+<main><h1>Background Remover — Remove Background From Photo Free</h1><p>Upload a person photo and remove its background in seconds. Choose white, blue, cream, light grey or transparent, then download. The AI model downloads once (internet needed first time); your photo itself never leaves your device.</p>
+<p class="privacy">🔒 Private by design: your photo never leaves your phone or browser. All processing happens on your device. No upload, no account, no ads.</p>
+<div class="card"><div class="drop" id="drop"><b>Tap to choose a photo</b><br><span class="note">or drag &amp; drop here (JPG / PNG)</span><input type="file" id="file" accept="image/*"></div>
+<canvas class="preview" id="preview" style="display:none"></canvas>
+<div class="result" id="result"></div></div><div class="card"><h2>1. Choose new background</h2><div id="bgBtns">
+<button class="preset on" data-bg="#ffffff">White</button><button class="preset" data-bg="#4a90e2">Blue</button>
+<button class="preset" data-bg="#f5efe0">Cream</button><button class="preset" data-bg="#d9d9d9">Light Grey</button>
+<button class="preset" data-bg="transparent">Transparent PNG</button></div>
+<h2>2. Download</h2>
+<button class="btn" id="dlJpg" disabled>Download JPG</button><button class="btn" id="dlPng" disabled>Download PNG</button>
+<p><label>Or download compressed: </label><select id="kbSel"><option value="0">No limit</option><option value="20">20 KB</option><option value="50">50 KB</option><option value="100">100 KB</option><option value="200">200 KB</option></select>
+<button class="btn gold" id="dlKb" disabled>Download JPG at KB size</button></p>
+<p class="note">Best for person photos (passport, ID, profile). Fine hair edges and group photos may need the <a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Photo Studio desktop app</a> for studio quality. Making a passport photo? Continue in the <a href="passport-photo-size.html">Passport Photo Size Maker</a>.</p></div>
+<h2>Frequently asked questions</h2><details><summary>Does my photo get uploaded?</summary><p>No. The AI model file downloads to your browser once, then segmentation runs on your device. Your photo is never sent to a server.</p></details><details><summary>Which photos work best?</summary><p>Clear person photos — passport, ID card and profile pictures. Very fine hair, group photos and objects may have rough edges; the Photo Studio Windows app gives studio quality and bulk processing.</p></details><details><summary>Can I get a transparent background?</summary><p>Yes, choose Transparent PNG and download PNG. For forms, white or blue JPG is usually required.</p></details><details><summary>Is there a watermark or limit?</summary><p>No watermark, no sign-up, no daily limit.</p></details>
+</main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Get it free on Microsoft Store</a></p>
+<p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Made by Najum Labs</p></footer>
+<script src="tools.js"></script><script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+var img=null,cutCanvas=null,bg="#ffffff";
+var preview=document.getElementById("preview"),result=document.getElementById("result");
+function enable(on){["dlJpg","dlPng","dlKb"].forEach(function(id){document.getElementById(id).disabled=!on})}
+document.querySelectorAll("#bgBtns .preset").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll("#bgBtns .preset").forEach(function(x){x.classList.remove("on")});
+ b.classList.add("on");bg=b.dataset.bg;render();}});
+function render(){if(!cutCanvas)return;preview.width=cutCanvas.width;preview.height=cutCanvas.height;
+ var x=preview.getContext("2d");
+ if(bg==="transparent"){x.clearRect(0,0,preview.width,preview.height);x.fillStyle="#ccc";
+  for(var i=0;i<preview.width;i+=24)for(var j=0;j<preview.height;j+=24)if((i+j)/24%2===0)x.fillRect(i,j,24,24);}
+ else{x.fillStyle=bg;x.fillRect(0,0,preview.width,preview.height);}
+ x.drawImage(cutCanvas,0,0);preview.style.display="block";}
+setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
+ try{showResult(result,"Loading AI model (first time needs internet) and removing background on your device…");
+  img=await loadImageFile(file);
+  var seg=new SelfieSegmentation({locateFile:function(f){return "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/"+f;}});
+  seg.setOptions({modelSelection:1});
+  seg.onResults(function(r){var w=r.image.width,h=r.image.height;
+   cutCanvas=makeCanvas(w,h);var x=cutCanvas.getContext("2d");
+   x.drawImage(r.segmentationMask,0,0,w,h);
+   x.globalCompositeOperation="source-in";x.drawImage(r.image,0,0,w,h);
+   render();enable(true);
+   showResult(result,"Background removed on your device ✓ Choose a background colour and download. Photo size: "+w+"×"+h+" px.");});
+  await seg.send({image:img});
+ }catch(e){showResult(result,"⚠ "+e.message+" If the model could not load, check internet and try again.");}});
+function finalCanvas(){var c=makeCanvas(cutCanvas.width,cutCanvas.height),x=c.getContext("2d");
+ if(bg!=="transparent"){x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);}
+ x.drawImage(cutCanvas,0,0);return c;}
+document.getElementById("dlJpg").onclick=async function(){var b=await canvasToBlob(finalCanvas(),0.92);
+ downloadBlob(b,"background-removed.jpg");showResult(result,"Downloaded JPG ("+kb(b.size)+").");};
+document.getElementById("dlPng").onclick=function(){finalCanvas().toBlob(function(b){
+ downloadBlob(b,"background-removed.png");
+ showResult(result,"Downloaded PNG ("+kb(b.size)+")"+(bg==="transparent"?" with transparent background.":"."));},"image/png");};
+document.getElementById("dlKb").onclick=async function(){var target=+document.getElementById("kbSel").value;
+ if(!target){document.getElementById("dlJpg").click();return;}
+ try{var r=await compressToRange(finalCanvas(),0,target);
+  downloadBlob(r.blob,"background-removed-"+target+"kb.jpg");
+  showResult(result,"Downloaded JPG: "+kb(r.blob.size)+" (target ≤ "+target+" KB), "+r.width+"×"+r.height+" px.");
+ }catch(e){showResult(result,"⚠ "+e.message);}};
+</script>
+</body></html>
