@@ -233,3 +233,6 @@ details.more-options[open]>summary{margin-bottom:6px}
  box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .lc-chip:active{transform:scale(.97)}
 @media(prefers-reduced-motion:reduce){.lc-scan,.lc-tint{display:none!important}}
+
+.lc-wrap.brush-on .lc-range,.lc-wrap.brush-on .lc-handle,.lc-wrap.brush-on .lc-label{display:none!important}
+.lc-wrap.brush-on canvas.preview{touch-action:none}

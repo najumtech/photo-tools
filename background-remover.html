@@ -17,7 +17,7 @@
 <div class="ba-handle" aria-hidden="true"><span>&#8596;</span></div>
 <input class="ba-range" type="range" min="4" max="96" value="50" aria-label="Drag to compare before and after background removal">
 </div><p class="ba-hint">Drag the slider — live background remover demo. Try it free below, your photo never uploads.</p></section>
-<div class="card"><div class="drop" id="drop"><b>1. 📷 Tap to choose a photo</b><br><span class="note">or drag &amp; drop here (JPG / PNG)</span><input type="file" id="file" accept="image/*"></div>
+<div class="card"><div class="drop" id="drop"><b>1. 📷 Tap to choose a photo</b><br><span class="note">or drag &amp; drop, or paste with Ctrl+V (JPG / PNG) — result is automatic, 1 click</span><input type="file" id="file" accept="image/*"></div>
 <canvas class="preview" id="preview" style="display:none"></canvas>
 <div class="result" id="result"></div></div><div class="card"><h2>2. Pick background colour</h2><div id="bgBtns">
 <button class="preset on" data-bg="#ffffff">White</button><button class="preset" data-bg="#4a90e2">Blue</button>
@@ -27,7 +27,7 @@
 <div class="sticky-actions"><button class="btn big" id="dlJpg" disabled>⬇ Download JPG</button><button class="btn big gold" id="dlPdf" disabled>⬇ Download PDF</button></div>
 <details class="more-options"><summary>More options</summary><p class="note">Automatic settings are already best for most photos. Open this only if needed: group photo, hair detail, date stamp, enhance, PNG, exact KB, print sheet.</p><h2>Quality</h2><p><button class="preset on" type="button" data-quality="auto">Auto</button><button class="preset" type="button" data-quality="fast">Fast</button><button class="preset" type="button" data-quality="studio">Photo Studio quality</button> <span class="note"><b>Auto</b> is Fast on phones (best speed) and Photo Studio quality only on strong laptops. <b>Photo Studio quality</b> uses the same ISNet AI model as the Photo Studio Windows app (one-time 46 MB download, then cached; best on Wi-Fi and newer phones/laptops). <b>Fast</b> is a smaller download for slow internet.</span></p>
 <h2>Main person</h2><p><button class="preset on" type="button" data-main-only="on">Main person only</button><button class="preset" type="button" data-main-only="off">Keep everyone (group photo)</button> <span class="note"><b>Main person only</b> is best for passport, ID and form photos: the person in the centre stays and other people behind are removed. Choose <b>Keep everyone</b> for group photos. If another person is touching or overlapping the main person, part of them can still remain — crop tighter around the main face and try again.</span></p>
-<h2>Edge refine</h2><p><button class="preset on" type="button" data-edge-mode="portrait">Portrait</button><button class="preset" type="button" data-edge-mode="hair">Hair detail</button> <span class="note">Portrait is cleanest for passport, ID and tied hair. Choose Hair detail for long flowing hair — it keeps more fine strands and removes colour fringe from the old background.</span></p><p><label>Edge clean-up <input type="range" id="edgeRefine" min="0" max="100" value="60"></label> <span class="note">Move right if you see a dark halo or old-background colour fringe around hair, headscarf or shoulders. Move left if edges look cut too tight or fine hair disappears.</span></p><p><label><b>Remove date stamp at bottom</b> <input type="range" id="trimBottom" min="0" max="15" value="0"></label> <span id="trimVal">0%</span> <button class="preset" type="button" id="trimStamp">Crop date stamp</button> <span class="note">Camera date/time text at the bottom corner? Tap <b>Crop date stamp</b> (crops bottom 6%), or move the slider until the stamp is gone.</span></p><h2>Enhance (optional, light only)</h2><div class="enhance" aria-label="Light photo enhancement">
+<h2>Edge refine</h2><p><button class="preset on" type="button" data-edge-mode="portrait">Portrait</button><button class="preset" type="button" data-edge-mode="hair">Hair detail</button> <span class="note">Portrait is cleanest for passport, ID and tied hair. Choose Hair detail for long flowing hair — it keeps more fine strands and removes colour fringe from the old background.</span></p><p><label>Edge clean-up <input type="range" id="edgeRefine" min="0" max="100" value="60"></label> <span class="note">Move right if you see a dark halo or old-background colour fringe around hair, headscarf or shoulders. Move left if edges look cut too tight or fine hair disappears.</span></p><p><label><b>Remove date stamp at bottom</b> <input type="range" id="trimBottom" min="0" max="15" value="0"></label> <span id="trimVal">0%</span> <button class="preset" type="button" id="trimStamp">Crop date stamp</button> <span class="note">Camera date/time text at the bottom corner? Tap <b>Crop date stamp</b> (crops bottom 6%), or move the slider until the stamp is gone.</span></p><h2>Fix by hand (brush)</h2><p><button class="preset on" type="button" data-brush="off">Brush off</button><button class="preset" type="button" data-brush="erase">Erase</button><button class="preset" type="button" data-brush="restore">Restore</button> <label>Brush size <input type="range" id="brushSize" min="1" max="15" value="5"></label> <button class="preset" type="button" id="brushUndo">Undo</button><button class="preset" type="button" id="brushClear">Clear brush edits</button></p><p class="note">Only if needed: <b>Restore</b> paints back a cut shoulder or hair, <b>Erase</b> removes a leftover person or background. Paint with finger or mouse on the result photo. Normal 1-click result needs no brush.</p><h2>Enhance (optional, light only)</h2><div class="enhance" aria-label="Light photo enhancement">
 <p><b>Enhance (optional, light only)</b> <span class="note">Natural correction only. No face-shape change.</span></p>
 <div class="enh-grid">
 <label>Brightness <input type="range" id="bgBright" min="-50" max="50" value="0"></label>
@@ -279,11 +279,65 @@ function warmUp(){
  else loadModnet().catch(function(){modnetPromise=null;});}
 ["pointerenter","touchstart","focusin"].forEach(function(ev){
  document.getElementById("drop").addEventListener(ev,warmUp,{passive:true});});
-setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
- try{img=await loadImageFile(file);srcCanvas=toSrcCanvas(img);
+async function handleFile(file){
+ try{img=await loadImageFile(file);srcCanvas=toSrcCanvas(img);brushUndoStack=[];srcPixels=null;setBrush('off');
   lc.start(srcCanvas,"Reading photo",srcCanvas.width,srcCanvas.height);
   await processCurrent();
- }catch(e){lc.fail();showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}});
+ }catch(e){lc.fail();showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}}
+setupDrop(document.getElementById("drop"),document.getElementById("file"),handleFile);
+// ---- Erase/Restore brush + Ctrl+V paste (More options only;
+// main flow stays 1 click: choose/drop/paste -> automatic result) ----
+var brushMode="off",brushUndoStack=[],brushPainting=false,brushLast=null,srcPixels=null;
+function setBrush(mode){brushMode=mode;
+ document.querySelectorAll("[data-brush]").forEach(function(x){
+  x.classList.toggle("on",x.dataset.brush===mode);});
+ var wrap=preview.closest(".lc-wrap");
+ if(wrap)wrap.classList.toggle("brush-on",mode!=="off");
+ preview.style.touchAction=mode!=="off"?"none":"";
+ preview.style.cursor=mode!=="off"?"crosshair":"";
+ if(mode!=="off"&&cutCanvas)
+  showResult(result,"Brush on: paint on the photo to "+mode+". Tap Brush off when done, then download.");}
+document.querySelectorAll("[data-brush]").forEach(function(b){
+ b.onclick=function(){setBrush(b.dataset.brush);};});
+function brushPoint(e){var r=preview.getBoundingClientRect();
+ return{x:(e.clientX-r.left)/r.width*cutCanvas.width,
+        y:(e.clientY-r.top)/r.height*trimH()};}
+function brushStampAt(pt){
+ var cx=cutCanvas.getContext("2d");
+ var cut=cx.getImageData(0,0,cutCanvas.width,cutCanvas.height);
+ if(!srcPixels||srcPixels.width!==srcCanvas.width)
+  srcPixels=srcCanvas.getContext("2d").getImageData(0,0,srcCanvas.width,srcCanvas.height);
+ var radius=Math.max(4,+document.getElementById("brushSize").value/100*cutCanvas.width);
+ var steps=brushLast?Math.max(1,Math.round(Math.hypot(pt.x-brushLast.x,pt.y-brushLast.y)/(radius*0.35))):1;
+ for(var i=1;i<=steps;i++){
+  var x=brushLast?brushLast.x+(pt.x-brushLast.x)*i/steps:pt.x;
+  var y=brushLast?brushLast.y+(pt.y-brushLast.y)*i/steps:pt.y;
+  brushStampPixels(cut.data,srcPixels.data,cutCanvas.width,cutCanvas.height,x,y,radius,brushMode);}
+ cx.putImageData(cut,0,0);brushLast=pt;render();}
+preview.addEventListener("pointerdown",function(e){
+ if(brushMode==="off"||!cutCanvas)return;
+ e.preventDefault();brushPainting=true;brushLast=null;
+ var cx=cutCanvas.getContext("2d");
+ brushUndoStack.push(cx.getImageData(0,0,cutCanvas.width,cutCanvas.height));
+ if(brushUndoStack.length>10)brushUndoStack.shift();
+ try{preview.setPointerCapture(e.pointerId);}catch(err){}
+ brushStampAt(brushPoint(e));});
+preview.addEventListener("pointermove",function(e){
+ if(!brushPainting||brushMode==="off")return;
+ e.preventDefault();brushStampAt(brushPoint(e));});
+["pointerup","pointercancel"].forEach(function(ev){
+ preview.addEventListener(ev,function(){brushPainting=false;brushLast=null;});});
+document.getElementById("brushUndo").onclick=function(){
+ if(!brushUndoStack.length||!cutCanvas)return;
+ cutCanvas.getContext("2d").putImageData(brushUndoStack.pop(),0,0);render();};
+document.getElementById("brushClear").onclick=function(){
+ brushUndoStack=[];refineAndRender();
+ showResult(result,"Brush edits cleared. Automatic result restored.");};
+document.addEventListener("paste",function(e){
+ var items=(e.clipboardData||{}).items||[];
+ for(var i=0;i<items.length;i++){
+  if(items[i].type&&items[i].type.indexOf("image")===0){
+   var f=items[i].getAsFile();if(f){e.preventDefault();handleFile(f);}return;}}});
 function finalCanvas(){var h=trimH(),c=makeCanvas(cutCanvas.width,h),x=c.getContext("2d");
  if(bg!=="transparent"){x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);}
  drawCut(x);return c;}

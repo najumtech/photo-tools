@@ -310,7 +310,26 @@ function keepMainSubjectMaskFull(mask,w,h){
       eSig=ePicked.sig.filter(function(c){return c.area>=n*0.004;});
       if(eSig.length>=2)break;
     }
+    // Shoulder protection: erosion can split ONE person (headscarf/clothing
+    // narrow bridge) into cores and the watershed then cuts a shoulder.
+    // Accept a split only with strong separate-person evidence: removed
+    // cores are big and their centre is far from the kept centre.
+    var splitOK=false;
     if(eSig.length>=2&&ePicked.kept){
+      var remArea=0,remCx=0,remCy=0;
+      eSig.forEach(function(c){if(c.id!==ePicked.kept.id){
+        remArea+=c.area;remCx+=c.cx*c.area;remCy+=c.cy*c.area;}});
+      if(remArea>=n*0.035){
+        remCx/=remArea;remCy/=remArea;
+        var dxS=Math.abs(remCx-ePicked.kept.cx),
+            dyS=Math.abs(remCy-ePicked.kept.cy);
+        // A second person stands BESIDE the main subject. A core above
+        // the body (head/headscarf over a narrow neck) is the same
+        // person — never split vertically.
+        splitOK=dxS>=w*0.14&&dxS>dyS;
+      }
+    }
+    if(splitOK){
       // Watershed: assign every solid pixel to nearest eroded part.
       var owner=new Int32Array(n);owner.fill(-1);
       var head2=0,tail2=0;
@@ -345,8 +364,8 @@ function keepMainSubjectMaskFull(mask,w,h){
         if(solid[iz]&&zone.factor[iz]<0.5){removedEst++;
           if(iz%w<zone.cx)remL++;else remR++;}
       }
-      var oneSided=Math.max(remL,remR)>=removedEst*0.72;
-      if(removedEst>=n*0.01&&oneSided){
+      var oneSided=Math.max(remL,remR)>=removedEst*0.82;
+      if(removedEst>=n*0.03&&oneSided){
         return{mask:outZ,info:{components:sig.length,removed:1,
           keptArea:kept.area-removedEst,removedArea:removedEst,
           method:"head-zone",
@@ -372,14 +391,14 @@ function keepMainSubjectMaskFull(mask,w,h){
   // A second person can merge with the main subject while other small
   // components also exist; if the kept part is still frame-wide, apply
   // the head zone as a second pass.
-  if((method==="components"||method==="erosion-split")&&(kept.maxX-kept.minX)>w*0.70){
+  if((method==="components"||method==="erosion-split")&&(kept.maxX-kept.minX)>w*0.78){
     var zone2=headZoneMask(mask,w,h,threshold);
     if(zone2){
       var removedEst2=0,remL2=0,remR2=0;
       for(var iz2=0;iz2<n;iz2++)
         if(keptSolid[iz2]&&zone2.factor[iz2]<0.5){removedEst2++;
           if(iz2%w<zone2.cx)remL2++;else remR2++;}
-      if(removedEst2>=n*0.03&&Math.max(remL2,remR2)>=removedEst2*0.72){
+      if(removedEst2>=n*0.05&&Math.max(remL2,remR2)>=removedEst2*0.82){
         for(var iz3=0;iz3<n;iz3++)out[iz3]*=zone2.factor[iz3];
         removedCount++;removedArea+=removedEst2;
         method="components+head-zone";
@@ -475,7 +494,7 @@ function guidedRefineDesktop(gray,p,w,h,r,eps,mix){
   var mA=boxBlurFloat(A,w,h,r),mB=boxBlurFloat(B,w,h,r);
   var o=new Float32Array(n);
   for(i=0;i<n;i++){var pi=p[i];
-    if(pi>0.98||pi<0.02){o[i]=pi;continue;}
+    if(pi>0.95||pi<0.05){o[i]=pi;continue;}
     var g=mA[i]*gray[i]+mB[i];g=g<0?0:g>1?1:g;
     o[i]=pi*(1-mix)+g*mix;}
   return o;
@@ -507,7 +526,7 @@ function cleanMaskDesktop(a,w,h){
   if(!big)return;
   var drop=[],fill=[],any=false;
   for(c=0;c<areas.length;c++){
-    drop[c]=vals[c]===1&&areas[c]<big*0.15;
+    drop[c]=vals[c]===1&&areas[c]<big*0.06;
     fill[c]=vals[c]===0&&!touch[c]&&areas[c]<ln*0.004;
     any=any||drop[c]||fill[c];}
   if(!any)return;
@@ -613,7 +632,7 @@ function refinePixels(src,mask,w,h,edge01,mode){
           gy1=Math.min(hh-1,gy0+1),gwy=gy-gy0;
       for(var fx2=0;fx2<w;fx2++){
         var idx2=fy2*w+fx2,av0=alpha[idx2];
-        if(av0<=0.02||av0>=0.98)continue;
+        if(av0<=0.05||av0>=0.95)continue;
         var gx=Math.min(hw-1,fx2/2),gx0=Math.floor(gx),
             gx1=Math.min(hw-1,gx0+1),gwx=gx-gx0;
         alpha[idx2]=(hr[gy0*hw+gx0]*(1-gwx)+hr[gy0*hw+gx1]*gwx)*(1-gwy)+
@@ -621,20 +640,25 @@ function refinePixels(src,mask,w,h,edge01,mode){
   }else{
     alpha=guidedRefineDesktop(gray,alpha,w,h,r,1e-3,hair?0.5:0.65);
   }
-  var lo=hair?0.015+edge01*0.035:0.02+edge01*0.04;
+  var lo=hair?0.008+edge01*0.022:0.01+edge01*0.025;
   var scale=1-2*lo;
   for(i=0;i<n;i++){var v=(alpha[i]-lo)/scale;
-    alpha[i]=v<0?0:v>1?1:v;}
+    v=v<0?0:v>1?1:v;
+    // Interior solid: body/clothing must not stay semi-transparent.
+    // Soft alpha lives only in the boundary band.
+    if(v>=0.8)v=1;
+    else if(v>0.55)v=0.55+(v-0.55)*1.8;
+    alpha[i]=v>1?1:v;}
   cleanMaskDesktop(alpha,w,h);
   // kill isolated specks: faint pixel with no solid neighbour
   var speck=new Uint8Array(n);
   for(var y=1;y<h-1;y++)for(var x=1;x<w-1;x++){
     var idx=y*w+x,av=alpha[idx];
-    if(av>0&&av<0.55){
+    if(av>0&&av<0.25){
       var mx=Math.max(alpha[idx-w],alpha[idx+w],alpha[idx-1],alpha[idx+1]);
-      if(mx<0.55)mx=Math.max(mx,alpha[idx-w-1],alpha[idx-w+1],
+      if(mx<0.3)mx=Math.max(mx,alpha[idx-w-1],alpha[idx-w+1],
         alpha[idx+w-1],alpha[idx+w+1]);
-      if(mx<0.55)speck[idx]=1;}}
+      if(mx<0.3)speck[idx]=1;}}
   for(i=0;i<n;i++){if(speck[i])alpha[i]=0;
     if(alpha[i]<0.02)alpha[i]=0;}
   // Desktop EstimateForeground (blur-fusion): clean edge colours so hair /
@@ -642,7 +666,7 @@ function refinePixels(src,mask,w,h,edge01,mode){
   var F=estimateForegroundDesktop(src,alpha,w,h);
   for(i=0;i<n;i++){
     var a2=alpha[i],o=i*4;
-    if(a2<0.98){
+    if(a2<0.92){
       out[o]=F[i*3];out[o+1]=F[i*3+1];out[o+2]=F[i*3+2];
     }
     out[o+3]=Math.round(a2*255);
@@ -665,6 +689,126 @@ function refineCutout(srcCanvas,maskCanvas,edge01,mode,mainOnly){
   out.getContext("2d").putImageData(sd,0,0);
   out.mainSubjectInfo=mainInfo;
   return out;
+}
+
+
+// ---- Shared automatic background removal (1 click) ----
+// Same Fast engine as the remover page (MODNet on-device, MediaPipe
+// fallback), so passport/exam pages remove the background automatically
+// when a photo is chosen — no extra click, no mode choice.
+// stage(text,pct) optional progress callback. Returns cut canvas with
+// transparent background; composite it on any colour with drawCoverBg.
+var _modnetShared=null;
+function _loadModnetShared(stage){
+  if(!_modnetShared){
+    _modnetShared=(async function(){
+      var T=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm");
+      if(T.env){T.env.useBrowserCache=true;T.env.allowLocalModels=false;}
+      var model=await T.AutoModel.from_pretrained("Xenova/modnet",
+        {dtype:"fp16",device:"wasm",progress_callback:function(pr){
+          if(stage&&pr&&pr.status==="progress"&&pr.total)
+            stage("First time only: downloading remover — "+
+              Math.round(pr.loaded/pr.total*100)+"% (about 13 MB)",40);}});
+      var processor=await T.AutoProcessor.from_pretrained("Xenova/modnet");
+      return{T:T,model:model,processor:processor};
+    })();
+  }
+  return _modnetShared;
+}
+async function removeBackgroundAuto(srcCanvas,stage){
+  stage=stage||function(){};
+  var maskCanvas=null;
+  try{
+    stage("Removing background automatically",45);
+    var parts=await _loadModnetShared(stage);
+    stage("Removing background automatically",72);
+    var inScale=Math.min(1,1024/Math.max(srcCanvas.width,srcCanvas.height));
+    var inCanvas=srcCanvas;
+    if(inScale<1){inCanvas=makeCanvas(Math.round(srcCanvas.width*inScale),
+      Math.round(srcCanvas.height*inScale));
+      inCanvas.getContext("2d").drawImage(srcCanvas,0,0,inCanvas.width,inCanvas.height);}
+    var blob=await new Promise(function(res){inCanvas.toBlob(res,"image/jpeg",0.92);});
+    var url=URL.createObjectURL(blob);
+    try{
+      var image=await parts.T.RawImage.fromURL(url);
+      var inputs=await parts.processor(image);
+      var out=await parts.model({input:inputs.pixel_values});
+      var mask=await parts.T.RawImage.fromTensor(out.output[0].mul(255).to("uint8"))
+        .resize(srcCanvas.width,srcCanvas.height);
+      maskCanvas=mask.toCanvas();
+    }finally{URL.revokeObjectURL(url);}
+  }catch(e1){
+    _modnetShared=null;
+    stage("Removing background — fast mode",72);
+    await new Promise(function(res,rej){
+      if(window.SelfieSegmentation)return res();
+      var sc=document.createElement("script");
+      sc.src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";
+      sc.crossOrigin="anonymous";sc.onload=res;sc.onerror=rej;
+      document.head.appendChild(sc);});
+    await new Promise(function(res,rej){
+      var seg=new SelfieSegmentation({locateFile:function(f){
+        return "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/"+f;}});
+      seg.setOptions({modelSelection:0});
+      seg.onResults(function(r){
+        maskCanvas=makeCanvas(srcCanvas.width,srcCanvas.height);
+        maskCanvas.getContext("2d").drawImage(r.segmentationMask,0,0,
+          srcCanvas.width,srcCanvas.height);res();});
+      seg.send({image:srcCanvas}).catch(rej);});
+  }
+  stage("Cleaning edges",88);
+  return refineCutout(srcCanvas,maskCanvas,0.6,"portrait",true);
+}
+// Draw a cut (transparent-bg) canvas cover-fit onto a chosen background
+// colour at exact output size. This is what makes White/Blue/Cream/Grey
+// buttons actually change the downloaded passport photo.
+function drawCoverBg(ctx,cut,w,h,zoom,ox,oy,bg){
+  var s=Math.max(w/cut.width,h/cut.height)*zoom;
+  var dw=cut.width*s,dh=cut.height*s;
+  ctx.fillStyle=bg||"#ffffff";ctx.fillRect(0,0,w,h);
+  ctx.drawImage(cut,(w-dw)/2+ox,(h-dh)/2+oy,dw,dh);
+}
+// Composite cut pixels on a solid colour (pure, testable).
+function compositeOnBgPixels(cut,bgRgb){
+  var out=new Uint8ClampedArray(cut.length);
+  for(var i=0;i<cut.length;i+=4){
+    var a=cut[i+3]/255;
+    out[i]=cut[i]*a+bgRgb[0]*(1-a);
+    out[i+1]=cut[i+1]*a+bgRgb[1]*(1-a);
+    out[i+2]=cut[i+2]*a+bgRgb[2]*(1-a);
+    out[i+3]=255;
+  }
+  return out;
+}
+
+// ---- Erase / Restore brush (original code) ----
+// Paint on the cut result: Erase lowers alpha (removes leftover person /
+// background), Restore blends the original photo pixel back with full
+// alpha (paints a cut shoulder back). Soft round falloff. Pure pixel
+// function so it is testable outside the browser.
+function brushStampPixels(cut,src,w,h,cx,cy,radius,mode){
+  var changed=0,r=Math.max(1,radius);
+  var x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(w-1,Math.ceil(cx+r));
+  var y0=Math.max(0,Math.floor(cy-r)),y1=Math.min(h-1,Math.ceil(cy+r));
+  for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){
+    var d=Math.hypot(x-cx,y-cy)/r;
+    if(d>=1)continue;
+    var f=1-d*f0(d); // smooth falloff, full strength at centre
+    var o=(y*w+x)*4;
+    if(mode==="erase"){
+      var na=Math.round(cut[o+3]*(1-f));
+      if(na!==cut[o+3]){cut[o+3]=na;changed++;}
+    }else{ // restore
+      var nr=Math.round(cut[o]+(src[o]-cut[o])*f);
+      var ng=Math.round(cut[o+1]+(src[o+1]-cut[o+1])*f);
+      var nb=Math.round(cut[o+2]+(src[o+2]-cut[o+2])*f);
+      var na2=Math.round(cut[o+3]+(255-cut[o+3])*f);
+      if(nr!==cut[o]||ng!==cut[o+1]||nb!==cut[o+2]||na2!==cut[o+3]){
+        cut[o]=nr;cut[o+1]=ng;cut[o+2]=nb;cut[o+3]=na2;changed++;}
+    }
+  }
+  function f0(t){return t*t*(3-2*t);} // smoothstep
+  return changed;
 }
 
 // ---- PDF export: pure JS, no library, photo never leaves the device ----
