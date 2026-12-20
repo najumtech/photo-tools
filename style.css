@@ -236,3 +236,116 @@ details.more-options[open]>summary{margin-bottom:6px}
 
 .lc-wrap.brush-on .lc-range,.lc-wrap.brush-on .lc-handle,.lc-wrap.brush-on .lc-label{display:none!important}
 .lc-wrap.brush-on canvas.preview{touch-action:none}
+
+/* Live counter (real counts only, starts at 0 on activation) */
+.live-counter{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0;backdrop-filter:blur(10px);font-size:13px}
+.lc-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lc-note{color:var(--mut);font-size:13px;font-weight:700}
+.lc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 4px}
+.lc-grid div{text-align:center;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:6px 4px}
+.lc-grid b{display:inline;font-size:16px;font-weight:900;color:#7cf7d4;margin-right:4px}.lc-grid span{color:var(--mut);font-size:11px;font-weight:700}
+.lc-countries{margin:3px 0;font-weight:800;font-size:12px}.lc-privacy{margin:2px 0;color:var(--mut);font-size:11px}
+
+.live-counter summary{cursor:pointer;font-weight:800;font-size:13px;list-style:none}.live-counter summary::-webkit-details-marker{display:none}
+
+/* ===== Clean design pass 2026-12-20: calm, simple, 1-click first =====
+   CSS only. No tool, SEO, link, counter or privacy text changed.
+   Removed visually: glowing orbs, grid background, shine/bob/zoom
+   animations, heavy shadows. One radius, one border, flat surfaces. */
+:root{--glass:rgba(255,255,255,.04);--glass2:rgba(255,255,255,.07);
+--line:rgba(148,197,255,.16);--radius:16px}
+body{background:radial-gradient(900px 420px at 85% -10%,rgba(16,217,163,.10),transparent 60%),
+linear-gradient(180deg,#060d22,#040818);line-height:1.55}
+.orb,.grid-bg{display:none}
+.topbar{gap:10px;padding:8px 14px;background:rgba(5,11,30,.94);animation:none}
+.logo{width:40px;height:40px;border-radius:11px;box-shadow:none}
+.mainnav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;box-shadow:none}
+.mainnav a:hover,.mainnav a:focus-visible{box-shadow:none}
+.store-cta{display:inline-flex;align-items:center;min-height:44px;padding:9px 15px;box-shadow:none}
+.store-cta:hover{transform:none;box-shadow:none}
+main{max-width:940px;padding:22px 16px 40px}
+h1{font-size:clamp(28px,5vw,42px);margin:8px 0 10px;
+background:linear-gradient(92deg,#fff 55%,#a7f3d0);-webkit-background-clip:text;background-clip:text}
+h2{margin:28px 0 12px}
+h2::after{width:44px;background:var(--emerald)}
+p{margin:0 0 12px}
+.privacy{background:rgba(16,217,163,.08);border-radius:14px;padding:12px 14px;box-shadow:none}
+.hero-visual{margin:16px 0;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.hero-visual img{height:clamp(170px,32vw,250px);aspect-ratio:auto;animation:none;object-position:50% 22%}
+.hero-visual figcaption{left:12px;bottom:12px;font-size:13px;padding:7px 12px}
+.ba-wrap{max-width:480px}
+.ba{border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.ba-handle{box-shadow:none}
+.ba-hint{font-size:14px}
+.stats{gap:10px;margin:18px 0}
+.stats div{border-radius:14px;padding:12px;backdrop-filter:none}
+.stats b{font-size:26px}
+.card{padding:18px;margin:14px 0;backdrop-filter:none;box-shadow:none;background:rgba(255,255,255,.04)}
+.tool-grid{gap:12px}
+.tool{backdrop-filter:none;box-shadow:none;transition:border-color .2s,transform .2s}
+.tool:hover,.tool:focus-visible{transform:translateY(-2px);border-color:rgba(16,217,163,.55);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.tool-img{aspect-ratio:16/8;transition:none}
+.tool:hover .tool-img{transform:none}
+.tool-body{padding:14px 16px 16px}
+.tool b{font-size:18px}
+.country-chips{gap:8px;margin:14px 0}
+.country-chips a{display:inline-flex;align-items:center;min-height:44px;padding:9px 14px}
+.country-chips a:hover{transform:none;box-shadow:none;border-color:var(--emerald)}
+.btn{border-radius:14px;padding:14px 24px;min-height:52px;box-shadow:none;
+background:linear-gradient(135deg,var(--emerald2),var(--emerald))}
+.btn::after{display:none}
+.btn:hover{transform:translateY(-1px);box-shadow:none}
+.btn.gold{background:linear-gradient(135deg,var(--gold),#ffe08a);box-shadow:none}
+.preset{background:rgba(255,255,255,.05);min-height:48px;padding:11px 16px;transition:border-color .2s,background .2s}
+.preset:hover{transform:none;box-shadow:none;border-color:var(--emerald)}
+.preset.on{box-shadow:none}
+input[type=number],input[type=search],select{border-radius:10px;min-height:48px}
+.drop{border:2px dashed rgba(16,217,163,.45);border-radius:16px;padding:28px 16px;
+background:rgba(16,217,163,.05);transition:border-color .2s}
+.drop:hover{border-color:var(--emerald);box-shadow:none;transform:none}
+canvas.preview{border-radius:14px;box-shadow:none}
+.result{background:rgba(16,217,163,.10);border-radius:12px}
+details{border-radius:14px;padding:4px 16px;margin:8px 0;backdrop-filter:none;background:rgba(255,255,255,.04)}
+summary{min-height:48px;display:flex;align-items:center}
+details.more-options{margin:14px 0;border-radius:14px;padding:4px 16px;background:rgba(255,255,255,.04)}
+details.more-options>summary{padding:8px 0}
+footer{background:#040818;padding:24px 16px}
+.reveal{transform:translateY(10px);transition:opacity .45s ease,transform .45s ease}
+.enhance{border-radius:14px;background:rgba(255,255,255,.03)}
+.selected-country{background:rgba(16,217,163,.14);box-shadow:none;border-radius:12px}
+.country-select{box-shadow:none;border-width:1.5px}
+.curiosity{margin:24px 0 4px}
+.curiosity-head{border-radius:18px;padding:18px;backdrop-filter:none;box-shadow:none;
+background:linear-gradient(140deg,rgba(16,217,163,.10),rgba(245,197,66,.06));border-color:var(--line)}
+.curiosity-head::after{display:none}
+.curiosity-kicker{font-size:12px;padding:6px 11px;box-shadow:none}
+.curiosity-head h2{margin:12px 0 6px}
+.curiosity-chips{gap:8px;margin-top:14px}
+.curiosity-chips a{background:rgba(255,255,255,.05);border-color:var(--line);padding:9px 14px}
+.curiosity-chips a:hover,.curiosity-chips a:focus-visible{transform:none;box-shadow:none;border-color:var(--emerald)}
+.curiosity-grid{gap:12px;margin-top:12px}
+.curiosity-card{border-radius:16px;padding:0 16px 14px;backdrop-filter:none;
+background:rgba(255,255,255,.04);transition:border-color .2s,transform .2s}
+.curiosity-card::before{display:none}
+.curiosity-card img{width:calc(100% + 32px);height:84px;margin:0 -16px 12px;transition:none}
+.curiosity-card:hover,.curiosity-card:focus-visible{transform:translateY(-2px);
+border-color:rgba(16,217,163,.55);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.curiosity-card:hover img{transform:none}
+.curiosity-badge{animation:none;background:rgba(16,217,163,.18);color:#7cf7d4}
+.curiosity-feature .curiosity-badge{background:rgba(245,197,66,.18);color:var(--gold)}
+.curiosity-spec{background:transparent}
+.curiosity-card b{font-size:18px}
+.curiosity-text{font-size:14.5px}
+.curiosity-cta{margin-top:10px;font-size:15px}
+.curiosity-card:hover .curiosity-cta,.curiosity-card:focus-visible .curiosity-cta{transform:none;color:#7cf7d4}
+.sticky-actions{background:rgba(5,11,30,.94);border:1px solid var(--line);border-radius:14px;padding:6px}
+.live-counter{background:rgba(255,255,255,.04);backdrop-filter:none}
+@media(max-width:640px){
+ main{padding:18px 14px 36px}
+ .topbar{gap:8px}
+ .mainnav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;margin-left:0}
+ .mainnav a{white-space:nowrap}
+ .store-cta{margin-left:auto}
+ .curiosity-card img{height:72px}
+ .btn{padding:13px 18px}
+ .card{padding:16px}
+}

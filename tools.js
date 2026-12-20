@@ -7,7 +7,8 @@ function loadImageFile(file){return new Promise(function(res,rej){
   img.src=url;});}
 function makeCanvas(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c}
 function canvasToBlob(c,q){return new Promise(function(res){c.toBlob(function(b){res(b)},"image/jpeg",q)})}
-function downloadBlob(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+function downloadBlob(blob,name){try{if(window.NajumCounter)window.NajumCounter.convert(name)}catch(e){}
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
   document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},400)}
 function kb(bytes){return (bytes/1024).toFixed(1)+" KB"}
 
