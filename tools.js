@@ -303,12 +303,14 @@ function keepMainSubjectMask(mask,w,h){
     // Stage 3: head-guided soft zone for broad overlap.
     var zone=headZoneMask(mask,w,h,threshold);
     if(zone){
-      var outZ=new Float32Array(n),removedEst=0;
+      var outZ=new Float32Array(n),removedEst=0,remL=0,remR=0;
       for(var iz=0;iz<n;iz++){
         outZ[iz]=mask[iz]*zone.factor[iz];
-        if(solid[iz]&&zone.factor[iz]<0.5)removedEst++;
+        if(solid[iz]&&zone.factor[iz]<0.5){removedEst++;
+          if(iz%w<zone.cx)remL++;else remR++;}
       }
-      if(removedEst>=n*0.01){
+      var oneSided=Math.max(remL,remR)>=removedEst*0.72;
+      if(removedEst>=n*0.01&&oneSided){
         return{mask:outZ,info:{components:sig.length,removed:1,
           keptArea:kept.area-removedEst,removedArea:removedEst,
           method:"head-zone",
@@ -337,10 +339,11 @@ function keepMainSubjectMask(mask,w,h){
   if((method==="components"||method==="erosion-split")&&(kept.maxX-kept.minX)>w*0.70){
     var zone2=headZoneMask(mask,w,h,threshold);
     if(zone2){
-      var removedEst2=0;
+      var removedEst2=0,remL2=0,remR2=0;
       for(var iz2=0;iz2<n;iz2++)
-        if(keptSolid[iz2]&&zone2.factor[iz2]<0.5)removedEst2++;
-      if(removedEst2>=n*0.03){
+        if(keptSolid[iz2]&&zone2.factor[iz2]<0.5){removedEst2++;
+          if(iz2%w<zone2.cx)remL2++;else remR2++;}
+      if(removedEst2>=n*0.03&&Math.max(remL2,remR2)>=removedEst2*0.72){
         for(var iz3=0;iz3<n;iz3++)out[iz3]*=zone2.factor[iz3];
         removedCount++;removedArea+=removedEst2;
         method="components+head-zone";
@@ -385,18 +388,147 @@ function headZoneMask(mask,w,h,threshold){
   var headW=best.headW,cx=best.cx;
   var chinY=Math.min(h,top+headW*1.25);
   var factor=new Float32Array(w*h);
-  var feather=Math.max(6,w*0.015);
+  var feather=Math.max(10,w*0.03);
+  // Body/shoulders are ~2-3 head-widths wide. The old zone maxed at
+  // 0.98*headW half-width and cut the subject's own shoulders diagonally.
+  var halfBottom=Math.min(w*0.49,Math.max(headW*1.55,headW+w*0.16));
   for(var yy=0;yy<h;yy++){
     var t=yy<=chinY?0:Math.min(1,(yy-chinY)/Math.max(1,h-chinY));
-    var smooth=t*t*(3-2*t);
-    var half=headW*(0.47+0.51*Math.pow(t,1.5)); // head -> shoulders
-    if(yy<top)half=headW*0.47;
+    var half=headW*0.55+(halfBottom-headW*0.55)*Math.pow(t,1.35);
+    if(yy<top)half=headW*0.55;
     for(var xx=0;xx<w;xx++){
       var dist=Math.abs(xx-cx)-half;
       var f=dist<=0?1:Math.max(0,1-dist/feather);factor[yy*w+xx]=f*f;
     }
   }
   return{factor:factor,cx:cx,headW:headW,top:top};
+}
+
+
+// ---- Photo Studio desktop refinement, ported from BgCore/Matting.cs ----
+// Desktop pipeline (Engine.cs): ISNet 1024 mask -> RefineAlphaV2 (guided
+// filter band refinement + halo threshold + CleanMask) -> EstimateForeground
+// (blur-fusion, Germer et al.) -> compose. Same maths here in JS.
+function boxBlurFloat(src,w,h,r){
+  var mid=new Float32Array(src.length),dst=new Float32Array(src.length);
+  for(var y=0;y<h;y++){var row=y*w,sum=0,cnt=0,x;
+    for(x=0;x<=Math.min(r,w-1);x++){sum+=src[row+x];cnt++;}
+    for(x=0;x<w;x++){mid[row+x]=sum/cnt;
+      var add=x+r+1,rem=x-r;
+      if(add<w){sum+=src[row+add];cnt++;}
+      if(rem>=0){sum-=src[row+rem];cnt--;}}}
+  for(var x2=0;x2<w;x2++){var sum2=0,cnt2=0,y2;
+    for(y2=0;y2<=Math.min(r,h-1);y2++){sum2+=mid[y2*w+x2];cnt2++;}
+    for(y2=0;y2<h;y2++){dst[y2*w+x2]=sum2/cnt2;
+      var add2=y2+r+1,rem2=y2-r;
+      if(add2<h){sum2+=mid[add2*w+x2];cnt2++;}
+      if(rem2>=0){sum2-=mid[rem2*w+x2];cnt2--;}}}
+  return dst;
+}
+// Guided filter (He et al.), desktop GuidedRefine: only the uncertain band
+// (0.02..0.98) changes, mixed with the plain mask.
+function guidedRefineDesktop(gray,p,w,h,r,eps,mix){
+  var n=w*h,Ip=new Float32Array(n),II=new Float32Array(n),i;
+  for(i=0;i<n;i++){Ip[i]=gray[i]*p[i];II[i]=gray[i]*gray[i];}
+  var mI=boxBlurFloat(gray,w,h,r),mp=boxBlurFloat(p,w,h,r),
+      mIp=boxBlurFloat(Ip,w,h,r),mII=boxBlurFloat(II,w,h,r);
+  var A=new Float32Array(n),B=new Float32Array(n);
+  for(i=0;i<n;i++){var cov=mIp[i]-mI[i]*mp[i],v=mII[i]-mI[i]*mI[i];
+    A[i]=cov/(v+eps);B[i]=mp[i]-A[i]*mI[i];}
+  var mA=boxBlurFloat(A,w,h,r),mB=boxBlurFloat(B,w,h,r);
+  var o=new Float32Array(n);
+  for(i=0;i<n;i++){var pi=p[i];
+    if(pi>0.98||pi<0.02){o[i]=pi;continue;}
+    var g=mA[i]*gray[i]+mB[i];g=g<0?0:g>1?1:g;
+    o[i]=pi*(1-mix)+g*mix;}
+  return o;
+}
+// Desktop CleanMask: drop foreground blobs <15% of the biggest, fill small
+// interior holes (<0.4% of frame, not touching the border).
+function cleanMaskDesktop(a,w,h){
+  var k=Math.max(1,Math.ceil(Math.max(w,h)/400)),
+      lw=Math.ceil(w/k),lh=Math.ceil(h/k),ln=lw*lh;
+  var fg=new Uint8Array(ln),x,y;
+  for(y=0;y<lh;y++)for(x=0;x<lw;x++)
+    fg[y*lw+x]=a[Math.min(h-1,y*k+(k>>1))*w+Math.min(w-1,x*k+(k>>1))]>0.5?1:0;
+  var lab=new Int32Array(ln);lab.fill(-1);
+  var vals=[],areas=[],touch=[],stack=[];
+  for(var s0=0;s0<ln;s0++){
+    if(lab[s0]>=0)continue;
+    var id=areas.length,v=fg[s0],area=0,t=false;
+    lab[s0]=id;stack.length=0;stack.push(s0);
+    while(stack.length){var i=stack.pop();area++;
+      var ix=i%lw,iy=(i-ix)/lw;
+      if(ix===0||iy===0||ix===lw-1||iy===lh-1)t=true;
+      if(ix>0&&lab[i-1]<0&&fg[i-1]===v){lab[i-1]=id;stack.push(i-1);}
+      if(ix<lw-1&&lab[i+1]<0&&fg[i+1]===v){lab[i+1]=id;stack.push(i+1);}
+      if(iy>0&&lab[i-lw]<0&&fg[i-lw]===v){lab[i-lw]=id;stack.push(i-lw);}
+      if(iy<lh-1&&lab[i+lw]<0&&fg[i+lw]===v){lab[i+lw]=id;stack.push(i+lw);}}
+    vals.push(v);areas.push(area);touch.push(t);}
+  var big=0,c;
+  for(c=0;c<areas.length;c++)if(vals[c]===1&&areas[c]>big)big=areas[c];
+  if(!big)return;
+  var drop=[],fill=[],any=false;
+  for(c=0;c<areas.length;c++){
+    drop[c]=vals[c]===1&&areas[c]<big*0.15;
+    fill[c]=vals[c]===0&&!touch[c]&&areas[c]<ln*0.004;
+    any=any||drop[c]||fill[c];}
+  if(!any)return;
+  for(y=0;y<h;y++){var ly=Math.min(lh-1,Math.floor(y/k));
+    for(x=0;x<w;x++){var cid=lab[ly*lw+Math.min(lw-1,Math.floor(x/k))];
+      if(drop[cid])a[y*w+x]=0;else if(fill[cid])a[y*w+x]=1;}}
+}
+// Desktop BlurFusion foreground estimation. Planes are Float32 0..1.
+function blurFusionPass(I,a,F,B,w,h,r){
+  var n=w*h,ab=boxBlurFloat(a,w,h,r),tmp=new Float32Array(n);
+  var Fo=[],Bo=[];
+  for(var c=0;c<3;c++){
+    var i;
+    for(i=0;i<n;i++)tmp[i]=F[c][i]*a[i];
+    var fa=boxBlurFloat(tmp,w,h,r);
+    for(i=0;i<n;i++)tmp[i]=B[c][i]*(1-a[i]);
+    var ba=boxBlurFloat(tmp,w,h,r);
+    var fo=new Float32Array(n),bo=new Float32Array(n);
+    for(i=0;i<n;i++){
+      var fb=fa[i]/(ab[i]+1e-5),bb=ba[i]/(1-ab[i]+1e-5),ai=a[i];
+      var resid=I[c][i]-ai*fb-(1-ai)*bb;
+      var f=fb+ai*resid,b=bb+(1-ai)*resid;
+      fo[i]=f<0?0:f>1?1:f;bo[i]=b<0?0:b>1?1:b;}
+    Fo.push(fo);Bo.push(bo);}
+  return{F:Fo,B:Bo};
+}
+// Returns foreground RGB (0..255, interleaved). Large photos estimate at
+// half resolution above 800px and upsample: edge colour is low-frequency,
+// this keeps phones fast; desktop runs full resolution.
+function estimateForegroundDesktop(src,alpha,w,h){
+  var scale=Math.max(w,h)>800?2:1;
+  var sw=Math.ceil(w/scale),sh=Math.ceil(h/scale),sn=sw*sh;
+  var I=[new Float32Array(sn),new Float32Array(sn),new Float32Array(sn)];
+  var a=new Float32Array(sn);
+  for(var y=0;y<sh;y++)for(var x=0;x<sw;x++){
+    var si=Math.min(h-1,y*scale)*w+Math.min(w-1,x*scale),di=y*sw+x;
+    I[0][di]=src[si*4]/255;I[1][di]=src[si*4+1]/255;I[2][di]=src[si*4+2]/255;
+    a[di]=alpha[si];}
+  var r1=Math.max(12,Math.min(90,Math.round(Math.max(sw,sh)/22)));
+  var r=blurFusionPass(I,a,I,I,sw,sh,r1);
+  r=blurFusionPass(I,a,r.F,r.B,sw,sh,Math.max(2,Math.round(6/scale)));
+  var F=r.F,out=new Float32Array(w*h*3);
+  if(scale===1){
+    for(var i=0;i<w*h;i++){out[i*3]=255*F[0][i];out[i*3+1]=255*F[1][i];out[i*3+2]=255*F[2][i];}
+    return out;
+  }
+  var x0s=new Int32Array(w),wxs=new Float32Array(w);
+  for(var x3=0;x3<w;x3++){var fx=Math.min(sw-1,x3/scale);
+    x0s[x3]=Math.floor(fx);wxs[x3]=fx-x0s[x3];}
+  for(var y2=0;y2<h;y2++){
+    var fy=Math.min(sh-1,y2/scale),y0=Math.floor(fy),
+        y1=Math.min(sh-1,y0+1),wy=fy-y0,row0=y0*sw,row1=y1*sw;
+    for(var x2=0;x2<w;x2++){
+      var x0=x0s[x2],x1=Math.min(sw-1,x0+1),wx=wxs[x2],di2=(y2*w+x2)*3;
+      for(var c=0;c<3;c++){var P=F[c];
+        out[di2+c]=255*((P[row0+x0]*(1-wx)+P[row0+x1]*wx)*(1-wy)+
+                        (P[row1+x0]*(1-wx)+P[row1+x1]*wx)*wy);}}}
+  return out;
 }
 
 // ---- Background-removal edge refinement (shared) ----
@@ -420,154 +552,38 @@ function headZoneMask(mask,w,h,threshold){
 function refinePixels(src,mask,w,h,edge01,mode){
   var hair=(mode==="hair");
   var out=new Uint8ClampedArray(src);
-  var alpha=new Float32Array(w*h);
-  var lo=hair?0.06+edge01*0.22:0.05+edge01*0.27;
-  var hi=hair?0.86-edge01*0.22:0.92-edge01*0.27;
-  if(hi<lo+0.12)hi=lo+0.12;
-  var gamma=hair?1.10:1.05;
-  for(var i=0;i<w*h;i++){
-    var a=mask[i];
-    a=Math.min(1,Math.max(0,(a-lo)/(hi-lo)));
-    a=a*a*(3-2*a); // smoothstep
-    alpha[i]=Math.pow(a,gamma);
-  }
-  // choke: blend toward 3x3 min-filter (erode) to thin halo/fringe
-  var eroded=new Float32Array(w*h),erodeTmp=new Float32Array(w*h);
-  for(var y=0;y<h;y++){var row=y*w;
-    for(var x=0;x<w;x++){
-      var m=alpha[row+x];
-      if(x>0&&alpha[row+x-1]<m)m=alpha[row+x-1];
-      if(x<w-1&&alpha[row+x+1]<m)m=alpha[row+x+1];
-      erodeTmp[row+x]=m;
-    }}
-  for(var y1=0;y1<h;y1++){var row1=y1*w;
-    for(var x1=0;x1<w;x1++){
-      var m1=erodeTmp[row1+x1];
-      if(y1>0&&erodeTmp[row1-w+x1]<m1)m1=erodeTmp[row1-w+x1];
-      if(y1<h-1&&erodeTmp[row1+w+x1]<m1)m1=erodeTmp[row1+w+x1];
-      eroded[row1+x1]=m1;
-    }}
-  var chokeK=hair?0.10+edge01*0.22:0.15+edge01*0.35;
-  for(var i2=0;i2<w*h;i2++)alpha[i2]=alpha[i2]*(1-chokeK)+eroded[i2]*chokeK;
-  // light feather: blend with radius-1 box blur (never full strength,
-  // full blur re-creates the semi-transparent band we just removed)
-  var blur=new Float32Array(w*h),tmp=new Float32Array(w*h);
-  for(var y3=0;y3<h;y3++)for(var x3=0;x3<w;x3++){
-    var s=0,n=0;
-    for(var k=-1;k<=1;k++){var xx3=x3+k;if(xx3>=0&&xx3<w){s+=alpha[y3*w+xx3];n++;}}
-    tmp[y3*w+x3]=s/n;
-  }
-  for(var y4=0;y4<h;y4++)for(var x4=0;x4<w;x4++){
-    var s4=0,n4=0;
-    for(var k4=-1;k4<=1;k4++){var yy4=y4+k4;if(yy4>=0&&yy4<h){s4+=tmp[yy4*w+x4];n4++;}}
-    blur[y4*w+x4]=s4/n4;
-  }
-  var featherK=hair?0.35:0.35;
-  for(var i3=0;i3<w*h;i3++){
-    alpha[i3]=alpha[i3]*(1-featherK)+blur[i3]*featherK;
-    if(alpha[i3]<0.045)alpha[i3]=0;
-  }
+  var n=w*h,alpha=new Float32Array(n),gray=new Float32Array(n),i;
+  for(i=0;i<n;i++){alpha[i]=mask[i];
+    gray[i]=(0.299*src[i*4]+0.587*src[i*4+1]+0.114*src[i*4+2])/255;}
+  // Desktop RefineAlphaV2: guided-filter band refinement (photo as guide),
+  // halo threshold, CleanMask. Edge slider maps onto the halo threshold;
+  // default 60 gives lo=0.044, desktop uses 0.04.
+  var r=Math.max(2,Math.round(Math.max(w,h)/450));
+  alpha=guidedRefineDesktop(gray,alpha,w,h,r,1e-3,hair?0.5:0.65);
+  var lo=hair?0.015+edge01*0.035:0.02+edge01*0.04;
+  var scale=1-2*lo;
+  for(i=0;i<n;i++){var v=(alpha[i]-lo)/scale;
+    alpha[i]=v<0?0:v>1?1:v;}
+  cleanMaskDesktop(alpha,w,h);
   // kill isolated specks: faint pixel with no solid neighbour
-  var speck=new Uint8Array(w*h);
-  for(var y5=1;y5<h-1;y5++)for(var x5=1;x5<w-1;x5++){
-    var idx5=y5*w+x5,a5=alpha[idx5];
-    if(a5>0&&a5<0.55){
-      var mx=0;
-      for(var dy5=-1;dy5<=1;dy5++)for(var dx5=-1;dx5<=1;dx5++){
-        var v5=alpha[(y5+dy5)*w+(x5+dx5)];if(v5>mx)mx=v5;}
-      if(mx<0.55)speck[idx5]=1;
+  var speck=new Uint8Array(n);
+  for(var y=1;y<h-1;y++)for(var x=1;x<w-1;x++){
+    var idx=y*w+x,av=alpha[idx];
+    if(av>0&&av<0.55){var mx=0;
+      for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){
+        var vv=alpha[(y+dy)*w+(x+dx)];if(vv>mx)mx=vv;}
+      if(mx<0.55)speck[idx]=1;}}
+  for(i=0;i<n;i++){if(speck[i])alpha[i]=0;
+    if(alpha[i]<0.02)alpha[i]=0;}
+  // Desktop EstimateForeground (blur-fusion): clean edge colours so hair /
+  // headscarf edges do not carry the old background colour.
+  var F=estimateForegroundDesktop(src,alpha,w,h);
+  for(i=0;i<n;i++){
+    var a2=alpha[i],o=i*4;
+    if(a2<0.98){
+      out[o]=F[i*3];out[o+1]=F[i*3+1];out[o+2]=F[i*3+2];
     }
-  }
-  for(var i4=0;i4<w*h;i4++)if(speck[i4])alpha[i4]=0;
-  // global background colour estimate from transparent area
-  var bgR=0,bgG=0,bgB=0,bgN=0;
-  for(var bi=0;bi<w*h;bi+=7){
-    if(mask[bi]<0.03){bgR+=src[bi*4];bgG+=src[bi*4+1];bgB+=src[bi*4+2];bgN++;}
-  }
-  if(bgN){bgR/=bgN;bgG/=bgN;bgB/=bgN;}
-  // foreground colour diffusion from solid pixels (BFS layers). Seed
-  // colours are background-unmixed first, so a strand core that still
-  // contains green background does not spread green to its neighbours.
-  var knownAt=hair?0.75:0.92;
-  var fg=new Float32Array(w*h*3),known=new Uint8Array(w*h);
-  var edgeList=[];
-  var fgMeanR=0,fgMeanG=0,fgMeanB=0,fgMeanN=0;
-  for(var i5=0;i5<w*h;i5++){
-    if(alpha[i5]>=knownAt){
-      known[i5]=1;
-      var den=Math.max(alpha[i5],0.75);
-      fg[i5*3]=Math.min(255,Math.max(0,(src[i5*4]-(1-alpha[i5])*bgR)/den));
-      fg[i5*3+1]=Math.min(255,Math.max(0,(src[i5*4+1]-(1-alpha[i5])*bgG)/den));
-      fg[i5*3+2]=Math.min(255,Math.max(0,(src[i5*4+2]-(1-alpha[i5])*bgB)/den));
-      if(i5%7===0){fgMeanR+=fg[i5*3];fgMeanG+=fg[i5*3+1];fgMeanB+=fg[i5*3+2];fgMeanN++;}
-    }else if(alpha[i5]>0){
-      edgeList.push(i5);
-    }
-  }
-  if(fgMeanN){fgMeanR/=fgMeanN;fgMeanG/=fgMeanN;fgMeanB/=fgMeanN;}
-  // add the transparent ring touching the subject so those pixels also
-  // receive foreground colour (invisible, prevents downscale halo)
-  for(var ry=1;ry<h-1;ry++)for(var rx=1;rx<w-1;rx++){
-    var rp=ry*w+rx;
-    if(alpha[rp]===0&&(alpha[rp-1]>0||alpha[rp+1]>0||alpha[rp-w]>0||alpha[rp+w]>0))
-      edgeList.push(rp);
-  }
-  var maxDist=hair?12:8;
-  for(var dist=0;dist<maxDist&&edgeList.length;dist++){
-    var next=[];
-    for(var e=0;e<edgeList.length;e++){
-      var p=edgeList[e],px=p%w,py=(p-px)/w;
-      var r=0,g=0,b=0,cnt=0;
-      if(px>0&&known[p-1]){r+=fg[(p-1)*3];g+=fg[(p-1)*3+1];b+=fg[(p-1)*3+2];cnt++;}
-      if(px<w-1&&known[p+1]){r+=fg[(p+1)*3];g+=fg[(p+1)*3+1];b+=fg[(p+1)*3+2];cnt++;}
-      if(py>0&&known[p-w]){r+=fg[(p-w)*3];g+=fg[(p-w)*3+1];b+=fg[(p-w)*3+2];cnt++;}
-      if(py<h-1&&known[p+w]){r+=fg[(p+w)*3];g+=fg[(p+w)*3+1];b+=fg[(p+w)*3+2];cnt++;}
-      if(cnt){
-        fg[p*3]=r/cnt;fg[p*3+1]=g/cnt;fg[p*3+2]=b/cnt;
-        p=-p-1; // mark filled this layer, applied after layer completes
-        edgeList[e]=p;
-      }else next.push(p);
-    }
-    // apply this layer's fills so colour spreads nearest-first only
-    for(var e2=0;e2<edgeList.length;e2++){
-      var q=edgeList[e2];
-      if(q<0)known[-q-1]=2;
-    }
-    edgeList=next;
-  }
-  // decontaminate edge band toward diffused foreground colour. Where
-  // diffusion cannot reach (false-alpha patch centres between strands),
-  // unmixing would saturate the background colour, so those pixels are
-  // pulled toward a desaturated subject-average tone instead.
-  var baseStrength=hair?0.85+edge01*0.15:0.50+edge01*0.40;
-  for(var i6=0;i6<w*h;i6++){
-    var av=alpha[i6],o=i6*4;
-    if(av>0&&av<0.92){
-      var denom=Math.max(av,0.25);
-      var ur=Math.min(255,Math.max(0,(src[o]-(1-av)*bgR)/denom));
-      var ug=Math.min(255,Math.max(0,(src[o+1]-(1-av)*bgG)/denom));
-      var ub=Math.min(255,Math.max(0,(src[o+2]-(1-av)*bgB)/denom));
-      var tr,tg,tb;
-      if(known[i6]>=1){
-        tr=ur*0.15+fg[i6*3]*0.85;
-        tg=ug*0.15+fg[i6*3+1]*0.85;
-        tb=ub*0.15+fg[i6*3+2]*0.85;
-      }else{
-        var grey=0.299*src[o]+0.587*src[o+1]+0.114*src[o+2];
-        tr=grey*0.5+fgMeanR*0.5;
-        tg=grey*0.5+fgMeanG*0.5;
-        tb=grey*0.5+fgMeanB*0.5;
-      }
-      var strength=hair?baseStrength:Math.min(1,(1-av)*1.35)*baseStrength;
-      out[o]=src[o]*(1-strength)+tr*strength;
-      out[o+1]=src[o+1]*(1-strength)+tg*strength;
-      out[o+2]=src[o+2]*(1-strength)+tb*strength;
-    }else if(av===0&&known[i6]===2){
-      // transparent pixel: store foreground colour (invisible, but stops
-      // halo when the PNG is downscaled or re-composited)
-      out[o]=fg[i6*3];out[o+1]=fg[i6*3+1];out[o+2]=fg[i6*3+2];
-    }
-    out[o+3]=Math.round(av*255);
+    out[o+3]=Math.round(a2*255);
   }
   return out;
 }

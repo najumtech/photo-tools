@@ -25,7 +25,8 @@
 <button class="preset" data-bg="transparent">Transparent PNG</button></div>
 <h2>3. Download</h2>
 <div class="sticky-actions"><button class="btn big" id="dlJpg" disabled>⬇ Download JPG</button><button class="btn big gold" id="dlPdf" disabled>⬇ Download PDF</button></div>
-<details class="more-options"><summary>More options</summary><p class="note">Automatic settings are already best for most photos. Open this only if needed: group photo, hair detail, date stamp, enhance, PNG, exact KB, print sheet.</p><h2>Main person</h2><p><button class="preset on" type="button" data-main-only="on">Main person only</button><button class="preset" type="button" data-main-only="off">Keep everyone (group photo)</button> <span class="note"><b>Main person only</b> is best for passport, ID and form photos: the person in the centre stays and other people behind are removed. Choose <b>Keep everyone</b> for group photos. If another person is touching or overlapping the main person, part of them can still remain — crop tighter around the main face and try again.</span></p>
+<details class="more-options"><summary>More options</summary><p class="note">Automatic settings are already best for most photos. Open this only if needed: group photo, hair detail, date stamp, enhance, PNG, exact KB, print sheet.</p><h2>Quality</h2><p><button class="preset on" type="button" data-quality="auto">Auto</button><button class="preset" type="button" data-quality="fast">Fast</button><button class="preset" type="button" data-quality="studio">Photo Studio quality</button> <span class="note"><b>Auto</b> picks the best your device can handle. <b>Photo Studio quality</b> uses the same ISNet AI model as the Photo Studio Windows app (one-time 46 MB download, then cached; best on Wi-Fi and newer phones/laptops). <b>Fast</b> is a smaller download for slow internet.</span></p>
+<h2>Main person</h2><p><button class="preset on" type="button" data-main-only="on">Main person only</button><button class="preset" type="button" data-main-only="off">Keep everyone (group photo)</button> <span class="note"><b>Main person only</b> is best for passport, ID and form photos: the person in the centre stays and other people behind are removed. Choose <b>Keep everyone</b> for group photos. If another person is touching or overlapping the main person, part of them can still remain — crop tighter around the main face and try again.</span></p>
 <h2>Edge refine</h2><p><button class="preset on" type="button" data-edge-mode="portrait">Portrait</button><button class="preset" type="button" data-edge-mode="hair">Hair detail</button> <span class="note">Portrait is cleanest for passport, ID and tied hair. Choose Hair detail for long flowing hair — it keeps more fine strands and removes colour fringe from the old background.</span></p><p><label>Edge clean-up <input type="range" id="edgeRefine" min="0" max="100" value="60"></label> <span class="note">Move right if you see a dark halo or old-background colour fringe around hair, headscarf or shoulders. Move left if edges look cut too tight or fine hair disappears.</span></p><p><label><b>Remove date stamp at bottom</b> <input type="range" id="trimBottom" min="0" max="15" value="0"></label> <span id="trimVal">0%</span> <button class="preset" type="button" id="trimStamp">Crop date stamp</button> <span class="note">Camera date/time text at the bottom corner? Tap <b>Crop date stamp</b> (crops bottom 6%), or move the slider until the stamp is gone.</span></p><h2>Enhance (optional, light only)</h2><div class="enhance" aria-label="Light photo enhancement">
 <p><b>Enhance (optional, light only)</b> <span class="note">Natural correction only. No face-shape change.</span></p>
 <div class="enh-grid">
@@ -41,7 +42,7 @@
 </main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Bulk background remover for Windows (offline) — Photo Studio on Microsoft Store</a></p>
 <p>Need help? <a href="https://wa.me/923068514247">WhatsApp 0306-8514247</a></p><p>Follow <a href="https://www.pinterest.com/najm0320/">Najum Labs on Pinterest</a> · Digital templates at <a href="https://www.etsy.com/shop/PureCanvasStudioArt">PureCanvasStudioArt on Etsy</a></p><p>Made by Najum Labs</p></footer>
 <script src="tools.js"></script><script>
-var img=null,srcCanvas=null,maskCanvas=null,cutCanvas=null,bg="#ffffff",engineName="",edgeMode="portrait",mainOnly=true;
+var img=null,srcCanvas=null,maskCanvas=null,cutCanvas=null,bg="#ffffff",engineName="",edgeMode="portrait",mainOnly=true,qualityMode="auto";
 function enhBg(){return{brightness:+document.getElementById("bgBright").value,contrast:+document.getElementById("bgContrast").value,saturation:+document.getElementById("bgSat").value,warmth:window.bgWarmth||0,sharpness:+document.getElementById("bgSharp").value};}
 function setEnhBg(v){document.getElementById("bgBright").value=v.brightness;document.getElementById("bgContrast").value=v.contrast;document.getElementById("bgSat").value=v.saturation;document.getElementById("bgSharp").value=v.sharpness;window.bgWarmth=v.warmth||0;render();}
 ["bgBright","bgContrast","bgSat","bgSharp"].forEach(function(id){document.getElementById(id).addEventListener("input",function(){render()})});
@@ -59,6 +60,10 @@ document.getElementById("trimStamp").onclick=function(){
 document.querySelectorAll("[data-main-only]").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("[data-main-only]").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");mainOnly=b.dataset.mainOnly==="on";refineAndRender();}});
+document.querySelectorAll("[data-quality]").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll("[data-quality]").forEach(function(x){x.classList.remove("on")});
+ b.classList.add("on");qualityMode=b.dataset.quality;
+ if(srcCanvas)processCurrent();}});
 document.querySelectorAll("[data-edge-mode]").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("[data-edge-mode]").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");edgeMode=b.dataset.edgeMode;refineAndRender();}});
@@ -114,6 +119,58 @@ async function removeWithModnet(){
   maskCanvas=mask.toCanvas();
  }finally{URL.revokeObjectURL(url);}
  engineName="done on your device";}
+
+var isnetPromise=null;
+function loadIsnet(){
+ if(!isnetPromise){
+  isnetPromise=(async function(){
+   var T=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm");
+   // Same model family as Photo Studio desktop (ISNet general use,
+   // Apache-2.0), int8 build ~46 MB. WebGPU when available, else WASM.
+   var devices=navigator.gpu?["webgpu","wasm"]:["wasm"];
+   var lastErr=null;
+   for(var d=0;d<devices.length;d++){
+    try{
+     var model=await T.AutoModel.from_pretrained("Ko033/isnet-general-use-onnx",
+      {dtype:"q8",device:devices[d],
+       progress_callback:function(pr){
+        if(pr&&pr.status==="progress"&&pr.total){
+         showResult(result,"Preparing Photo Studio quality, first time only: "+
+          Math.round(pr.loaded/pr.total*100)+"% of 46 MB — please wait, your photo stays on this device.");}}});
+     return{T:T,model:model,device:devices[d]};
+    }catch(e){lastErr=e;}
+   }
+   throw lastErr||new Error("Photo Studio quality model could not load.");
+  })();
+ }
+ return isnetPromise;}
+async function removeWithIsnet(){
+ var parts=await loadIsnet();
+ var S=1024,small=makeCanvas(S,S);
+ small.getContext("2d").drawImage(srcCanvas,0,0,S,S);
+ var px=small.getContext("2d").getImageData(0,0,S,S).data;
+ var data=new Float32Array(3*S*S),plane=S*S;
+ for(var i=0;i<plane;i++){
+  data[i]=px[i*4]/255-0.5;
+  data[plane+i]=px[i*4+1]/255-0.5;
+  data[2*plane+i]=px[i*4+2]/255-0.5;}
+ var tensor=new parts.T.Tensor("float32",data,[1,3,S,S]);
+ var out=await parts.model({input_image:tensor});
+ var raw=out.output_image.data;
+ var mi=Infinity,ma=-Infinity;
+ for(var j=0;j<plane;j++){if(raw[j]<mi)mi=raw[j];if(raw[j]>ma)ma=raw[j];}
+ var range=Math.max(1e-6,ma-mi);
+ maskCanvas=makeCanvas(S,S);
+ var mx=maskCanvas.getContext("2d"),md=mx.createImageData(S,S);
+ for(var k=0;k<plane;k++){
+  var v=Math.round((raw[k]-mi)/range*255);
+  md.data[k*4]=v;md.data[k*4+1]=v;md.data[k*4+2]=v;md.data[k*4+3]=255;}
+ mx.putImageData(md,0,0);
+ engineName="Photo Studio quality, done on your device";}
+function studioFeasible(){
+ if(navigator.connection&&navigator.connection.saveData)return false;
+ var mem=navigator.deviceMemory||0;
+ return !!navigator.gpu&&mem>=4;}
 async function removeWithMediaPipe(){
  // Fallback only: general model (256x256), NOT landscape (144x256) which
  // gave rough edges on portrait photos.
@@ -132,15 +189,23 @@ async function removeWithMediaPipe(){
    res();});
   seg.send({image:srcCanvas}).catch(rej);});
  engineName="done on your device (fast mode)";}
-setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
+async function processCurrent(){
  try{enable(false);
   showResult(result,"Removing background… please wait a few seconds. Your photo stays on this device.");
-  img=await loadImageFile(file);
-  srcCanvas=toSrcCanvas(img);
-  try{await removeWithModnet();}
-  catch(e1){modnetPromise=null;
-   showResult(result,"Slow connection — trying fast mode, please wait…");
-   await removeWithMediaPipe();}
+  var wantStudio=qualityMode==="studio"||
+   (qualityMode==="auto"&&studioFeasible());
+  if(wantStudio){
+   try{await removeWithIsnet();}
+   catch(eS){isnetPromise=null;
+    showResult(result,"Photo Studio quality could not load on this device — using fast mode, please wait…");
+    try{await removeWithModnet();}
+    catch(e1){modnetPromise=null;await removeWithMediaPipe();}}
+  }else{
+   try{await removeWithModnet();}
+   catch(e1){modnetPromise=null;
+    showResult(result,"Slow connection — trying fast mode, please wait…");
+    await removeWithMediaPipe();}
+  }
   var stampNote="";
   try{
    var sd0=srcCanvas.getContext("2d").getImageData(0,0,srcCanvas.width,srcCanvas.height);
@@ -157,6 +222,10 @@ setupDrop(document.getElementById("drop"),document.getElementById("file"),async 
   else if(mainOnly)
    mainNote=" Main person only is on (centre person kept). For a group photo, choose Keep everyone.";
   showResult(result,"Background removed on your device ✓ ("+engineName+")"+mainNote+stampNote+" Pick a background colour and download. Photo size: "+srcCanvas.width+"×"+srcCanvas.height+" px.");
+ }catch(e){showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}}
+setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
+ try{img=await loadImageFile(file);srcCanvas=toSrcCanvas(img);
+  await processCurrent();
  }catch(e){showResult(result,"⚠ Sorry, it did not work. Check your internet, then tap the photo again to retry. ("+e.message+")");}});
 function finalCanvas(){var h=trimH(),c=makeCanvas(cutCanvas.width,h),x=c.getContext("2d");
  if(bg!=="transparent"){x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);}
