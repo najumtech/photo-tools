@@ -202,3 +202,125 @@ function refineCutout(srcCanvas,maskCanvas,edge01){
   out.getContext("2d").putImageData(sd,0,0);
   return out;
 }
+
+// ---- PDF export: pure JS, no library, photo never leaves the device ----
+// Embeds the canvas JPEG directly (DCTDecode). Page sizes are exact points:
+// 4x6 inch = 288x432 pt, A4 = 595x842 pt, 1 mm = 72/25.4 pt.
+function pdfNum(n){return String(Math.round(n*100)/100)}
+function mmToPt(mm){return mm*72/25.4}
+function px300ToPt(px){return px*72/300}
+function buildPdfBlob(spec){
+  // spec: {pageW,pageH (pt), images:[{bytes,w,h,x,y,wpt,hpt}],
+  //        lines:[{x,y,w,h}], texts:[{text,x,y,size}]}
+  // x/y are top-left origin (like canvas); converted to PDF bottom-left here.
+  var enc=new TextEncoder(),parts=[],offsets=[],pos=0;
+  function push(data){var b=typeof data==="string"?enc.encode(data):data;
+    parts.push(b);pos+=b.length;}
+  function obj(num,body){offsets[num]=pos;push(num+" 0 obj\n");push(body);push("\nendobj\n");}
+  var images=spec.images||[],lines=spec.lines||[],texts=spec.texts||[];
+  var uniq=[],uniqIndex=images.map(function(im){
+    for(var u=0;u<uniq.length;u++)
+      if(uniq[u].bytes===im.bytes&&uniq[u].w===im.w&&uniq[u].h===im.h)return u;
+    uniq.push(im);return uniq.length-1;});
+  var fontObj=texts.length?5+uniq.length:0;
+  var total=4+uniq.length+(texts.length?1:0);
+  var content="1 1 1 rg 0 0 "+pdfNum(spec.pageW)+" "+pdfNum(spec.pageH)+" re f\n";
+  images.forEach(function(im,i){
+    var yPdf=spec.pageH-im.y-im.hpt;
+    content+="q "+pdfNum(im.wpt)+" 0 0 "+pdfNum(im.hpt)+" "+pdfNum(im.x)+" "+
+      pdfNum(yPdf)+" cm /Im"+uniqIndex[i]+" Do Q\n";});
+  if(lines.length){
+    content+="0.6 0.64 0.7 RG 0.75 w [4 3] 0 d\n";
+    lines.forEach(function(l){
+      var yPdf=spec.pageH-l.y-l.h;
+      content+=pdfNum(l.x)+" "+pdfNum(yPdf)+" "+pdfNum(l.w)+" "+pdfNum(l.h)+" re S\n";});
+  }
+  texts.forEach(function(t){
+    var safe=String(t.text).replace(/[\\()]/g," ").replace(/[^\x20-\x7E]/g," ");
+    content+="BT /F1 "+pdfNum(t.size||10)+" Tf 0.25 0.28 0.34 rg "+
+      pdfNum(t.x)+" "+pdfNum(spec.pageH-t.y)+" Td ("+safe+") Tj ET\n";});
+  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  var xobj=uniq.map(function(_,i){return "/Im"+i+" "+(5+i)+" 0 R";}).join(" ");
+  obj(3,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+pdfNum(spec.pageW)+" "+
+    pdfNum(spec.pageH)+"] /Contents 4 0 R /Resources << /XObject << "+xobj+" >>"+
+    (texts.length?" /Font << /F1 "+fontObj+" 0 R >>":"")+" >> >>");
+  var cBytes=enc.encode(content);
+  offsets[4]=pos;push("4 0 obj\n<< /Length "+cBytes.length+" >>\nstream\n");
+  push(cBytes);push("endstream\nendobj\n");
+  uniq.forEach(function(im,i){
+    var num=5+i;offsets[num]=pos;
+    push(num+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+im.w+
+      " /Height "+im.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+      "/Filter /DCTDecode /Length "+im.bytes.length+" >>\nstream\n");
+    push(im.bytes);push("\nendstream\nendobj\n");});
+  if(texts.length)obj(fontObj,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  var xrefPos=pos;
+  var xref="xref\n0 "+(total+1)+"\n0000000000 65535 f \n";
+  for(var n=1;n<=total;n++)
+    xref+=String(offsets[n]).padStart(10,"0")+" 00000 n \n";
+  push(xref+"trailer\n<< /Size "+(total+1)+" /Root 1 0 R >>\nstartxref\n"+
+    xrefPos+"\n%%EOF\n");
+  return new Blob(parts,{type:"application/pdf"});
+}
+async function canvasJpegBytes(canvas,q){
+  var b=await canvasToBlob(canvas,q||0.95);
+  return new Uint8Array(await b.arrayBuffer());
+}
+// Single photo PDF: page is exactly the photo size (mm given, else px at 300 DPI),
+// image fills the whole page. Best for print shop / PDF-accepting portals.
+async function makeExactPhotoPdf(canvas,mmW,mmH){
+  if(!mmW||!mmH){mmW=canvas.width*25.4/300;mmH=canvas.height*25.4/300;}
+  var pw=mmToPt(mmW),ph=mmToPt(mmH);
+  var bytes=await canvasJpegBytes(canvas,0.95);
+  return{blob:buildPdfBlob({pageW:pw,pageH:ph,images:[
+    {bytes:bytes,w:canvas.width,h:canvas.height,x:0,y:0,wpt:pw,hpt:ph}]}),
+    pageWpt:pw,pageHpt:ph,mmW:mmW,mmH:mmH};
+}
+// Generic photo PDF: A4 page (595x842 pt), photo centred at fit size, labelled.
+async function makeA4PhotoPdf(canvas,label){
+  var pw=595,ph=842,margin=36;
+  var s=Math.min((pw-2*margin)/canvas.width,(ph-2*margin-28)/canvas.height);
+  var wpt=canvas.width*s,hpt=canvas.height*s;
+  var x=(pw-wpt)/2,y=(ph-28-hpt)/2;
+  var bytes=await canvasJpegBytes(canvas,0.92);
+  var texts=[{text:label||"Najum Labs Photo Tools - print at 100% / actual size",
+    x:margin,y:ph-18,size:10}];
+  return{blob:buildPdfBlob({pageW:pw,pageH:ph,
+    images:[{bytes:bytes,w:canvas.width,h:canvas.height,x:x,y:y,wpt:wpt,hpt:hpt}],
+    lines:[{x:x,y:y,w:wpt,h:hpt}],texts:texts}),
+    pageWpt:pw,pageHpt:ph,imgWpt:wpt,imgHpt:hpt};
+}
+// 4-photo print sheet PDF. paper: "4x6" (288x432 pt) or "a4" (595x842 pt).
+// Copies keep exact size (px at 300 DPI) when they fit 2x2; otherwise scaled
+// to fit and scaled=true so the UI can say so honestly. Dashed cut lines.
+function printSheetPdfLayout(w,h,paper){
+  var pw=paper==="a4"?595:288,ph=paper==="a4"?842:432;
+  var copyW=px300ToPt(w),copyH=px300ToPt(h),scaled=false,gap=8;
+  if(2*copyW<=pw&&2*copyH+22<=ph){
+    gap=Math.max(0,Math.min(8,pw-2*copyW,ph-22-2*copyH));}
+  else{
+    var s=Math.min((pw-gap)/(2*copyW),(ph-gap-22)/(2*copyH));
+    copyW*=s;copyH*=s;scaled=true;}
+  var totalW=2*copyW+gap,totalH=2*copyH+gap;
+  return{pageW:pw,pageH:ph,copyWpt:copyW,copyHpt:copyH,scaled:scaled,
+    x0:(pw-totalW)/2,y0:(ph-22-totalH)/2,gap:gap,
+    copyMmW:copyW*25.4/72,copyMmH:copyH*25.4/72};
+}
+async function makePrintSheetPdf(srcCanvas,paper){
+  var lay=printSheetPdfLayout(srcCanvas.width,srcCanvas.height,paper);
+  var bytes=await canvasJpegBytes(srcCanvas,0.95);
+  var images=[],lines=[];
+  for(var r=0;r<2;r++)for(var col=0;col<2;col++){
+    var x=lay.x0+col*(lay.copyWpt+lay.gap),y=lay.y0+r*(lay.copyHpt+lay.gap);
+    images.push({bytes:bytes,w:srcCanvas.width,h:srcCanvas.height,
+      x:x,y:y,wpt:lay.copyWpt,hpt:lay.copyHpt});
+    lines.push({x:x,y:y,w:lay.copyWpt,h:lay.copyHpt});}
+  var label=paper==="a4"
+    ?"A4 sheet - 4 photos - print at 100% / actual size, cut on dashed lines"
+    :"4x6in sheet - print 100% - cut on dashed lines";
+  var blob=buildPdfBlob({pageW:lay.pageW,pageH:lay.pageH,images:images,
+    lines:lines,texts:[{text:label,x:12,y:lay.pageH-10,size:8.5}]});
+  return{blob:blob,layout:lay};
+}

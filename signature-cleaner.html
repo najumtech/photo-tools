@@ -18,7 +18,7 @@
 <button class="preset on" data-w="140" data-h="60" data-min="10" data-max="20">IBPS Signature 140×60, 10–20 KB</button>
 <button class="preset" data-w="0" data-h="0" data-min="0" data-max="50">Clean only, ≤ 50 KB</button>
 <button class="preset" data-w="0" data-h="0" data-min="0" data-max="20">Clean only, ≤ 20 KB</button></div>
-<button class="btn" id="go" disabled>Clean Signature &amp; Download JPG</button>
+<button class="btn" id="go" disabled>Clean Signature &amp; Download JPG</button> <button class="btn" id="goPdf" disabled>Download PDF</button><p class="note">PDF export: page is exactly the preset size (A4 fitted page for clean-only presets). PDF suits print and portals that accept PDF; for signature-upload fields, JPG is still recommended.</p>
 <p class="note">Tip: sign with a black pen on plain white paper, photograph in bright light without shadow. Confirm your exam's current notice for size and KB.</p></div>
 <h2>Frequently asked questions</h2><details><summary>What signature size does IBPS require?</summary><p>140×60 pixels, 10–20 KB, black ink on white paper. The preset above produces exactly that. Confirm the current notice.</p></details><details><summary>My signature photo has shadows. Will it clean?</summary><p>Increase cleaning strength. Bright, even light when photographing gives the best result; very faint pencil may break up.</p></details><details><summary>Is my signature uploaded?</summary><p>No. Cleaning happens in your browser; the image never leaves your device.</p></details>
 </main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Form photo &amp; signature size presets for Windows — Photo Studio on Microsoft Store</a></p>
@@ -52,18 +52,30 @@ function clean(){if(!img)return;var c=cleanCanvas();preview.width=c.width;previe
  preview.getContext("2d").drawImage(c,0,0);preview.style.display="block";}
 document.getElementById("strength").oninput=clean;
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
- try{img=await loadImageFile(file);clean();document.getElementById("go").disabled=false;
+ try{img=await loadImageFile(file);clean();document.getElementById("go").disabled=false;document.getElementById("goPdf").disabled=false;
   showResult(result,"Signature cleaned ✓ Adjust strength if paper shadows remain or ink looks broken, then download.");
  }catch(e){showResult(result,"⚠ "+e.message);}});
-document.getElementById("go").onclick=async function(){
- try{var c=cleanCanvas();
+function finalSigCanvas(){var c=cleanCanvas();
   if(cur.w>0){var f=makeCanvas(cur.w,cur.h),x=f.getContext("2d");
    x.fillStyle="#fff";x.fillRect(0,0,cur.w,cur.h);
    var s=Math.min(cur.w/c.width,cur.h/c.height);
    x.drawImage(c,(cur.w-c.width*s)/2,(cur.h-c.height*s)/2,c.width*s,c.height*s);c=f;}
+  return c;}
+document.getElementById("go").onclick=async function(){
+ try{var c=finalSigCanvas();
   var r=await compressToRange(c,cur.min,cur.max,cur.w?{fixedW:cur.w,fixedH:cur.h}:{});
   downloadBlob(r.blob,"signature-clean.jpg");
   showResult(result,"Downloaded ✓ "+r.width+"×"+r.height+" px, <b>"+kb(r.blob.size)+"</b>"+(cur.min?" (required "+cur.min+"–"+cur.max+" KB)":" (limit "+cur.max+" KB)")+".");
  }catch(e){showResult(result,"⚠ "+e.message);}};
+</script>
+<script>
+document.getElementById("goPdf").onclick=async function(){
+ try{var c=finalSigCanvas(),r;
+  if(cur.w>0){r=await makeExactPhotoPdf(c);
+   showResult(result,"Downloaded PDF \u2713 Page is exactly "+r.mmW.toFixed(1)+"\u00d7"+r.mmH.toFixed(1)+" mm ("+cur.w+"\u00d7"+cur.h+" px signature), "+kb(r.blob.size)+". For signature-upload fields, JPG is still recommended.");}
+  else{r=await makeA4PhotoPdf(c,"Clean signature - Najum Labs Photo Tools - print at 100% / actual size");
+   showResult(result,"Downloaded PDF \u2713 A4 page (595\u00d7842 pt), signature fitted and centred, "+kb(r.blob.size)+".");}
+  downloadBlob(r.blob,"signature-clean.pdf");
+ }catch(e){showResult(result,"\u26a0 "+e.message);}};
 </script>
 <script src="site.js" defer></script></body></html>

@@ -3,7 +3,7 @@
 "use strict";
 var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Scroll reveal
-var els = document.querySelectorAll(".card,.tool,details,.stats,.ba-wrap,.hero-visual,.country-chips");
+var els = document.querySelectorAll(".card,.tool,details,.stats,.ba-wrap,.hero-visual,.country-chips,.curiosity-head,.curiosity-card");
 els.forEach(function(el,i){ if(!el.classList.contains("reveal")) el.classList.add("reveal");
   el.style.transitionDelay = Math.min(i%4,3)*70 + "ms"; });
 if(reduced || !("IntersectionObserver" in window)){

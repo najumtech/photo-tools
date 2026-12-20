@@ -28,8 +28,8 @@
 <label>Saturation <input type="range" id="phSat" min="-50" max="50" value="0"></label>
 <label>Sharpness <input type="range" id="phSharp" min="0" max="100" value="0"></label></div>
 <p><button class="preset" type="button" id="phAuto">Auto Enhance</button><button class="preset" type="button" id="phSkin">Skin Tone</button><button class="preset" type="button" id="phReset">Reset</button></p></div>
-<p><button class="btn" id="phGo" disabled>Download 600×600 JPG</button>
-<button class="btn gold" id="phSheet" disabled>4 photos ready-made print sheet — download and print</button></p>
+<p><button class="btn" id="phGo" disabled>Download 600×600 JPG</button> <button class="btn" id="phPdf" disabled>Download PDF (exact photo size)</button>
+<button class="btn gold" id="phSheet" disabled>4 photos ready-made print sheet — download and print</button> <button class="btn" id="phSheetPdf" disabled>4-photo sheet PDF (4×6 inch)</button> <button class="btn" id="phSheetPdfA4" disabled>4-photo sheet PDF (A4)</button><p class="note">PDF export: single-photo PDF page is exactly the photo size; 4-photo sheet PDF is exact 4×6 inch or A4 — print at 100% / actual size and cut on the dashed lines. PDF suits print shops and portals that accept PDF; for photo-upload fields, JPG is still recommended. No guaranteed acceptance.</p></p>
 <p class="note">Print sheet: one JPG, 1800×1200 px (4×6 inch at 300 DPI), 4 copies with cut lines. Print at 100% / actual size, not “fit to page”, so each copy keeps its size where it fits the sheet.</p>
 <div class="result" id="phResult"></div></div>
 <p>Applying for the DV Lottery instead? Use the <a href="dv-lottery-photo.html">DV Lottery photo checker (600×600, ≤240 KB)</a>. Other countries: <a href="passport-photo-size.html">Passport Photo Size Maker (33 countries)</a>. Need a white background first? <a href="background-remover.html">Background Remover</a>. Exact KB for a form: <a href="resize-photo-for-form.html">Resize Photo for Form</a> or <a href="compress-photo-to-kb.html">Compress Photo to KB</a>.</p>
@@ -79,6 +79,9 @@ function setupPhoto(p,cfg){
   try{img=await loadImageFile(file);ox=0;oy=0;render();
    document.getElementById(p+"Go").disabled=false;
    document.getElementById(p+"Sheet").disabled=false;
+   document.getElementById(p+"Pdf").disabled=false;
+   document.getElementById(p+"SheetPdf").disabled=false;
+   document.getElementById(p+"SheetPdfA4").disabled=false;
    showResult(result,"Photo loaded. Drag to position, use light enhancement only if needed, then download.");
   }catch(e){showResult(result,"⚠ "+e.message);}});
  document.getElementById(p+"Go").onclick=async function(){if(!img)return;
@@ -97,6 +100,17 @@ function setupPhoto(p,cfg){
    downloadBlob(blob,cfg.name.replace(/\.jpg$/,"")+"-4-photo-sheet.jpg");
    showResult(result,"Downloaded ✓ 4 photos ready-made print sheet — 1800×1200 px (4×6 inch at 300 DPI), "+kb(blob.size)+". Each copy is "+lay.copyW+"×"+lay.copyH+" px"+(lay.scaled?" (scaled to fit the sheet — this copy size does not fit 4-up at full size)":" (exact copy size preserved)")+". Print at 100% / actual size and cut on the dashed lines.");
   }catch(e){showResult(result,"⚠ "+e.message);}};
+ document.getElementById(p+"Pdf").onclick=async function(){if(!img)return;
+  try{var r=await makeExactPhotoPdf(buildCanvas());
+   downloadBlob(r.blob,cfg.name.replace(/\.jpg$/,"")+".pdf");
+   showResult(result,"Downloaded PDF \u2713 Page is exactly "+r.mmW.toFixed(1)+"\u00d7"+r.mmH.toFixed(1)+" mm ("+cfg.w+"\u00d7"+cfg.h+" px photo), "+kb(r.blob.size)+". For photo-upload fields, JPG is still recommended.");
+  }catch(e){showResult(result,"\u26a0 "+e.message);}};
+ ["4x6","a4"].forEach(function(paper){
+  document.getElementById(p+(paper==="a4"?"SheetPdfA4":"SheetPdf")).onclick=async function(){if(!img)return;
+   try{var r=await makePrintSheetPdf(buildCanvas(),paper),lay=r.layout;
+    downloadBlob(r.blob,cfg.name.replace(/\.jpg$/,"")+"-4-photo-sheet-"+paper+".pdf");
+    showResult(result,"Downloaded PDF \u2713 4-photo sheet, "+(paper==="a4"?"A4 (595\u00d7842 pt)":"4\u00d76 inch (288\u00d7432 pt)")+" page, "+kb(r.blob.size)+". Each copy is "+lay.copyMmW.toFixed(1)+"\u00d7"+lay.copyMmH.toFixed(1)+" mm"+(lay.scaled?" (scaled to fit the sheet)":" (exact copy size)")+". Print at 100% / actual size and cut on the dashed lines.");
+   }catch(e){showResult(result,"\u26a0 "+e.message);}};});
  return{render:render};}
 function setupSig(p,cfg){
  var img=null,preview=document.getElementById(p+"Preview"),result=document.getElementById(p+"Result");

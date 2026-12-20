@@ -31,9 +31,9 @@
 <label>Saturation <input type="range" id="bgSat" min="-50" max="50" value="0"></label>
 <label>Sharpness <input type="range" id="bgSharp" min="0" max="100" value="0"></label></div>
 <p><button class="preset" type="button" id="bgAuto">Auto Enhance</button><button class="preset" type="button" id="bgSkin">Skin Tone</button><button class="preset" type="button" id="bgReset">Reset</button></p></div><p class="note">Natural correction only — no face-shape change. For passport/official photos, heavy editing can cause rejection; light correction only.</p><h2>4. Download</h2>
-<button class="btn" id="dlJpg" disabled>Download JPG</button><button class="btn" id="dlPng" disabled>Download PNG</button>
+<button class="btn" id="dlJpg" disabled>Download JPG</button><button class="btn" id="dlPdf" disabled>Download PDF (A4)</button><button class="btn" id="dlPng" disabled>Download PNG</button>
 <p><label>Or download compressed: </label><select id="kbSel"><option value="0">No limit</option><option value="20">20 KB</option><option value="50">50 KB</option><option value="100">100 KB</option><option value="200">200 KB</option></select>
-<button class="btn gold" id="dlKb" disabled>Download JPG at KB size</button></p><p><button class="btn" id="dlSheet" disabled>4 photos ready-made print sheet — download and print</button></p>
+<button class="btn gold" id="dlKb" disabled>Download JPG at KB size</button></p><p><button class="btn" id="dlSheet" disabled>4 photos ready-made print sheet — download and print</button> <button class="btn" id="dlSheetPdf" disabled>4-photo sheet PDF (4×6 inch)</button> <button class="btn" id="dlSheetPdfA4" disabled>4-photo sheet PDF (A4)</button><p class="note">PDF export: single photo on an A4 page (595×842 pt), fitted and centred; 4-photo sheet PDF is exact 4×6 inch or A4 — print at 100% / actual size and cut on the dashed lines. Transparent background becomes white in PDF. PDF suits print shops and portals that accept PDF; for photo-upload fields, JPG is still recommended.</p></p>
 <p class="note">Best for person photos (passport, ID, profile) with a plain background and good light. Group photos, objects and busy backgrounds may need the <a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Photo Studio bulk background remover for Windows</a> for studio quality. Making a passport photo? Continue in the <a href="passport-photo-size.html">Passport Photo Size Maker</a>.</p></div>
 <h2>Frequently asked questions</h2><details><summary>Does my photo get uploaded?</summary><p>No. The AI model file downloads to your browser once, then segmentation runs on your device. Your photo is never sent to a server.</p></details><details><summary>Which photos work best?</summary><p>Clear person photos — passport, ID card and profile pictures, one person, plain background, good light. Group photos, objects and very busy backgrounds can still have rough edges; the Photo Studio Windows app gives professional bulk quality offline.</p></details><details><summary>Can I get a transparent background?</summary><p>Yes, choose Transparent PNG and download PNG. For forms, white or blue JPG is usually required.</p></details><details><summary>Is there a watermark or limit?</summary><p>No watermark, no sign-up, no daily limit.</p></details>
 </main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Bulk background remover for Windows (offline) — Photo Studio on Microsoft Store</a></p>
@@ -59,7 +59,7 @@ function trimH(){var t=+document.getElementById("trimBottom").value/100;
 function enhancedCut(){var h=trimH(),t=makeCanvas(cutCanvas.width,h);
  t.getContext("2d").drawImage(cutCanvas,0,0);applyEnhance(t,enhBg());return t;}
 var preview=document.getElementById("preview"),result=document.getElementById("result");
-function enable(on){["dlJpg","dlPng","dlKb","dlSheet"].forEach(function(id){document.getElementById(id).disabled=!on})}
+function enable(on){["dlJpg","dlPng","dlKb","dlSheet","dlPdf","dlSheetPdf","dlSheetPdfA4"].forEach(function(id){document.getElementById(id).disabled=!on})}
 document.querySelectorAll("#bgBtns .preset").forEach(function(b){b.onclick=function(){
  document.querySelectorAll("#bgBtns .preset").forEach(function(x){x.classList.remove("on")});
  b.classList.add("on");bg=b.dataset.bg;render();}});
@@ -150,5 +150,22 @@ document.getElementById("dlSheet").onclick=async function(){
  var b=await makePrintSheet4(finalCanvas());
  downloadBlob(b,"4-photos-print-sheet.jpg");
  showResult(result,"Downloaded 4-photo print sheet ("+kb(b.size)+"). Print at 100% size on 4x6 inch paper.");};
+</script>
+<script>
+function pdfCanvas(){var c=finalCanvas();
+ if(bg!=="transparent")return c;
+ var w=makeCanvas(c.width,c.height),x=w.getContext("2d");
+ x.fillStyle="#fff";x.fillRect(0,0,w.width,w.height);x.drawImage(c,0,0);return w;}
+document.getElementById("dlPdf").onclick=async function(){
+ try{var r=await makeA4PhotoPdf(pdfCanvas(),"Background removed - Najum Labs Photo Tools - print at 100% / actual size");
+  downloadBlob(r.blob,"background-removed.pdf");
+  showResult(result,"Downloaded PDF \u2713 A4 page (595\u00d7842 pt), photo fitted and centred, "+kb(r.blob.size)+(bg==="transparent"?". Transparent background became white in PDF.":"."));
+ }catch(e){showResult(result,"\u26a0 "+e.message);}};
+["4x6","a4"].forEach(function(paper){
+ document.getElementById(paper==="a4"?"dlSheetPdfA4":"dlSheetPdf").onclick=async function(){
+  try{var r=await makePrintSheetPdf(pdfCanvas(),paper),lay=r.layout;
+   downloadBlob(r.blob,"4-photos-print-sheet-"+paper+".pdf");
+   showResult(result,"Downloaded PDF \u2713 4-photo sheet, "+(paper==="a4"?"A4 (595\u00d7842 pt)":"4\u00d76 inch (288\u00d7432 pt)")+" page, "+kb(r.blob.size)+". Each copy is "+lay.copyMmW.toFixed(1)+"\u00d7"+lay.copyMmH.toFixed(1)+" mm"+(lay.scaled?" (scaled to fit the sheet)":" (exact copy size)")+". Print at 100% / actual size and cut on the dashed lines.");
+  }catch(e){showResult(result,"\u26a0 "+e.message);}};});
 </script>
 <script src="site.js" defer></script></body></html>

@@ -20,7 +20,7 @@
 <button class="preset" data-min="20" data-max="50">20–50 KB range</button></div>
 <p><label>Custom: min KB <input type="number" id="minKb" value="0" min="0"></label>
 <label> max KB <input type="number" id="maxKb" value="50" min="5"></label></p>
-<button class="btn" id="go" disabled>Compress &amp; Download JPG</button>
+<button class="btn" id="go" disabled>Compress &amp; Download JPG</button> <button class="btn" id="goPdf" disabled>Download PDF (A4)</button><p class="note">PDF export puts the photo on an A4 page (595×842 pt), fitted and centred. The KB target applies to the JPG download, not the PDF. For photo-upload fields, JPG is still recommended.</p>
 <p class="note">Many forms reject files that are <b>too small</b> as well as too big (for example IBPS photo 20–50 KB). Use a min–max range when your form gives both limits. Applying for a job or admission? See ready-made <a href="resize-photo-for-form.html">form presets</a>.</p></div>
 <h2>Frequently asked questions</h2><details><summary>Why does the form reject my photo?</summary><p>Most portals set a maximum KB, and some also set a minimum. A file outside the range is rejected even if the photo looks fine.</p></details><details><summary>Will quality stay good?</summary><p>The tool first lowers JPEG quality gently, and only shrinks dimensions if needed, so the result stays as clear as the KB limit allows.</p></details><details><summary>Is my photo uploaded?</summary><p>No, compression happens on your device.</p></details>
 </main><footer><p><b>Photo Studio</b> — bulk background removal &amp; passport photos, offline on Windows:<br><a href="https://apps.microsoft.com/detail/9P5DP43VQZNF">Compress photos to exact KB in bulk, offline — Photo Studio on Microsoft Store</a></p>
@@ -34,7 +34,7 @@ document.querySelectorAll("#presets .preset").forEach(function(b){b.onclick=func
 setupDrop(document.getElementById("drop"),document.getElementById("file"),async function(file){
  try{img=await loadImageFile(file);preview.width=img.naturalWidth;preview.height=img.naturalHeight;
   preview.getContext("2d").drawImage(img,0,0);preview.style.display="block";
-  document.getElementById("go").disabled=false;
+  document.getElementById("go").disabled=false;document.getElementById("goPdf").disabled=false;
   showResult(result,"Photo loaded: "+img.naturalWidth+"×"+img.naturalHeight+" px, original "+kb(file.size)+". Choose a target and compress.");
  }catch(e){showResult(result,"⚠ "+e.message);}});
 document.getElementById("go").onclick=async function(){
@@ -45,5 +45,14 @@ document.getElementById("go").onclick=async function(){
   var r=await compressToRange(c,min,max);downloadBlob(r.blob,"compressed-"+max+"kb.jpg");
   showResult(result,"Done ✓ Downloaded JPG: <b>"+kb(r.blob.size)+"</b>"+(min?" (range "+min+"–"+max+" KB)":" (target ≤ "+max+" KB)")+", "+r.width+"×"+r.height+" px.");
  }catch(e){showResult(result,"⚠ "+e.message);}};
+</script>
+<script>
+document.getElementById("goPdf").onclick=async function(){if(!img)return;
+ try{var c=makeCanvas(img.naturalWidth,img.naturalHeight);
+  c.getContext("2d").drawImage(img,0,0);
+  var r=await makeA4PhotoPdf(c,"Photo - Najum Labs Photo Tools - print at 100% / actual size");
+  downloadBlob(r.blob,"photo-a4.pdf");
+  showResult(result,"Downloaded PDF \u2713 A4 page (595\u00d7842 pt), photo fitted and centred, "+kb(r.blob.size)+". KB target applies to JPG, not PDF.");
+ }catch(e){showResult(result,"\u26a0 "+e.message);}};
 </script>
 <script src="site.js" defer></script></body></html>
