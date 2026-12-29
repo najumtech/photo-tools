@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Privacy Policy for TrialWatch (com.najmlabs.trialguard) by najmlabs. 100% offline, zero data collection.">
+<link rel="icon" href="data:,">
+<title>TrialWatch Privacy Policy</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#eef3f2;
+    --card:#ffffff;
+    --ink:#17201e;
+    --muted:#5b6b67;
+    --line:#dce6e3;
+    --accent:#0f766e;
+    --accent-ink:#ffffff;
+    --accent-soft:#e6f4f1;
+    --code-bg:#f2f6f5;
+    --shadow:0 10px 34px rgba(18,52,47,.08);
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1514;
+      --card:#17201e;
+      --ink:#eef5f3;
+      --muted:#a7bab5;
+      --line:#2a3835;
+      --accent:#2dd4bf;
+      --accent-ink:#06231f;
+      --accent-soft:#12332e;
+      --code-bg:#101a18;
+      --shadow:0 10px 34px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    line-height:1.65;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:900px;margin:0 auto;padding:28px 18px 56px}
+
+  /* ---------- toolbar ---------- */
+  .toolbar{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:20px 22px;margin-bottom:18px;
+  }
+  .toolbar p{margin:0 0 14px;color:var(--muted);font-size:.97rem}
+  .toolbar p strong{color:var(--ink)}
+  .actions{display:flex;flex-wrap:wrap;gap:10px}
+  button{
+    font:inherit;font-weight:600;font-size:.94rem;cursor:pointer;
+    min-height:44px;padding:10px 16px;border-radius:999px;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);
+  }
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  button:hover{border-color:var(--accent)}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .status{min-height:1.5em;margin-top:10px;font-size:.92rem;color:var(--accent);font-weight:600}
+
+  /* ---------- quick facts ---------- */
+  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .fact{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px;box-shadow:var(--shadow);
+  }
+  .fact svg{width:26px;height:26px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;margin-bottom:8px}
+  .fact b{display:block;font-size:1rem;line-height:1.35}
+  .fact span{color:var(--muted);font-size:.88rem;line-height:1.45;display:block;margin-top:3px}
+  @media (max-width:720px){ .facts{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:380px){ .facts{grid-template-columns:1fr} }
+
+  /* ---------- contents ---------- */
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .toc a{
+    color:var(--ink);text-decoration:none;font-size:.9rem;font-weight:600;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;
+    padding:9px 14px;min-height:40px;display:inline-flex;align-items:center;
+  }
+  .toc a:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* ---------- policy document ---------- */
+  .doc{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:clamp(24px,5vw,52px);
+  }
+  .doc h1{
+    font-family:Georgia,"Times New Roman",serif;
+    font-size:clamp(2rem,5.5vw,2.9rem);line-height:1.15;margin:0 0 10px;font-weight:700;
+  }
+  .doc .effective{
+    display:inline-block;background:var(--accent-soft);color:var(--accent);
+    font-weight:700;font-size:.92rem;border-radius:999px;padding:6px 14px;margin:0 0 22px;
+  }
+  @media (prefers-color-scheme: dark){ .doc .effective{color:var(--accent)} }
+  .doc h2{font-size:1.32rem;line-height:1.35;margin:38px 0 10px;scroll-margin-top:20px}
+  .doc h2 .num{color:var(--accent)}
+  .doc p{margin:0 0 14px;font-size:1.02rem}
+  .doc ul{margin:0 0 14px;padding-left:22px}
+  .doc li{margin-bottom:7px;font-size:1.02rem}
+  .doc a{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+  .doc code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;
+    background:var(--code-bg);border:1px solid var(--line);border-radius:6px;
+    padding:1px 6px;overflow-wrap:anywhere;
+  }
+  .meta{
+    display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0 0 8px;
+  }
+  .meta div{background:var(--card);padding:14px 16px}
+  .meta dt{color:var(--muted);font-size:.85rem;font-weight:600;margin:0 0 2px}
+  .meta dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+  @media (max-width:560px){ .meta{grid-template-columns:1fr} }
+
+  .perms{margin:0 0 14px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .perm{display:grid;grid-template-columns:minmax(190px,1fr) 1.6fr;gap:14px;padding:15px 16px}
+  .perm + .perm{border-top:1px solid var(--line)}
+  .perm dt{margin:0}
+  .perm dd{margin:0;color:var(--ink)}
+  @media (max-width:620px){
+    .perm{grid-template-columns:1fr;gap:5px}
+  }
+  .callout{
+    background:var(--accent-soft);border-radius:14px;padding:18px 20px;margin:0 0 14px;
+  }
+  .callout p{margin:0}
+  .callout p + p{margin-top:10px}
+
+  /* ---------- copy / code panels ---------- */
+  .export{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:22px;margin-top:18px;
+  }
+  .export h2{margin:0 0 6px;font-size:1.3rem}
+  .export > p{margin:0 0 16px;color:var(--muted)}
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  pre{
+    margin:0;background:var(--code-bg);border:1px solid var(--line);border-radius:14px;
+    padding:18px;max-height:520px;overflow:auto;
+    white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.86rem;line-height:1.6;color:var(--ink);
+  }
+  [hidden]{display:none !important}
+  footer{color:var(--muted);text-align:center;font-size:.92rem;margin-top:26px}
+  footer a{color:var(--accent);font-weight:600;padding:8px 4px;display:inline-block}
+
+  @media print{
+    body{background:#fff}
+    .toolbar,.facts,.toc,.export,footer{display:none}
+    .wrap{max-width:none;padding:0}
+    .doc{box-shadow:none;border:none;border-radius:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="toolbar" aria-label="Copy and download">
+    <p><strong>For Google Play:</strong> copy the HTML into Google Sites or GitHub Pages, or use the plain-text version. Both contain the full policy below.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="copyHtml">Copy HTML</button>
+      <button type="button" id="downloadHtml">Download .html</button>
+      <button type="button" id="copyText">Copy plain text</button>
+      <button type="button" id="downloadText">Download .txt</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="facts" aria-label="Privacy at a glance">
+    <div class="fact">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 3.2-2.2M12 20h.01"/><path d="M19 12.9a10 10 0 0 0-8.8-2.8"/></svg>
+      <b>100% offline</b><span>No INTERNET permission. Nothing is sent anywhere.</span>
+    </div>
+    <div class="fact">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <b>Zero data collection</b><span>No accounts, no login, no tracking.</span>
+    </div>
+    <div class="fact">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
+      <b>No ads or analytics</b><span>No advertising, analytics, or crash-reporting SDKs.</span>
+    </div>
+    <div class="fact">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+      <b>Stays on your device</b><span>Your trial and subscription entries never leave your phone.</span>
+    </div>
+  </section>
+
+  <nav class="toc" aria-label="Policy contents">
+    <a href="#offline">1. Offline &amp; no collection</a>
+    <a href="#on-device">2. Data on your device</a>
+    <a href="#permissions">3. Permissions</a>
+    <a href="#billing">4. Google Play Billing</a>
+    <a href="#backup">5. Backup &amp; export</a>
+    <a href="#third-parties">6. Third parties</a>
+    <a href="#deletion">7. Deleting your data</a>
+    <a href="#children">8. Children</a>
+    <a href="#changes">9. Changes</a>
+    <a href="#contact">10. Contact</a>
+  </nav>
+
+  <main class="doc">
+    <article id="policy">
+      <h1>TrialWatch Privacy Policy</h1>
+      <p class="effective">Effective date: December 29, 2026</p>
+
+      <dl class="meta">
+        <div><dt>App name</dt><dd>TrialWatch</dd></div>
+        <div><dt>Package name</dt><dd><code>com.najmlabs.trialguard</code></dd></div>
+        <div><dt>Developer</dt><dd>najmlabs</dd></div>
+        <div><dt>Contact email</dt><dd><a href="mailto:najumlabs@gmail.com">najumlabs@gmail.com</a></dd></div>
+      </dl>
+
+      <p>This Privacy Policy explains how TrialWatch (“the app”), developed by najmlabs (“we”, “us”), handles information. The short version: <strong>TrialWatch works entirely offline on your device and collects no data at all.</strong></p>
+
+      <h2 id="offline"><span class="num">1.</span> 100% offline — zero data collection</h2>
+      <div class="callout">
+        <p><strong>We do not collect, transmit, sell, or share any personal data or any other data.</strong> There is no developer server for TrialWatch to send data to.</p>
+      </div>
+      <ul>
+        <li>The app operates entirely offline on your device and explicitly removes the <code>INTERNET</code> permission, so it cannot connect to the internet.</li>
+        <li>There are no user accounts and no login or sign-up.</li>
+        <li>The app contains no advertisements.</li>
+        <li>The app contains no analytics SDKs and no crash-reporting SDKs.</li>
+        <li>We do not collect identifiers, location, contacts, usage statistics, or diagnostic information.</li>
+      </ul>
+
+      <h2 id="on-device"><span class="num">2.</span> Information stored on your device</h2>
+      <p>The subscription and free-trial entries you create in TrialWatch — such as service names, amounts, billing cycles, renewal and trial-end dates, payment labels, cancellation links, and notes — are stored <strong>strictly locally on your device</strong>. This information is never uploaded to us or to anyone else, and we have no access to it. Reminder schedules derived from your entries are also kept and processed only on your device.</p>
+
+      <h2 id="permissions"><span class="num">3.</span> Permissions and why they are used</h2>
+      <p>TrialWatch requests only the permissions needed for local reminders and the optional Pro purchase:</p>
+      <dl class="perms">
+        <div class="perm">
+          <dt><code>POST_NOTIFICATIONS</code></dt>
+          <dd>To deliver local reminder alerts on your device for upcoming free-trial endings and recurring bills. Notifications are generated on the device; no push-notification server is involved.</dd>
+        </div>
+        <div class="perm">
+          <dt><code>SCHEDULE_EXACT_ALARM</code></dt>
+          <dd>To fire those reminders at the exact time you scheduled, so a trial-end alert is not delayed.</dd>
+        </div>
+        <div class="perm">
+          <dt><code>RECEIVE_BOOT_COMPLETED</code></dt>
+          <dd>To reschedule your local reminders after your device restarts, so alerts still arrive.</dd>
+        </div>
+        <div class="perm">
+          <dt><code>com.android.vending.BILLING</code></dt>
+          <dd>Used solely to process the optional one-time Pro Unlock purchase ($6.99) through Google Play Billing. See section 4.</dd>
+        </div>
+      </dl>
+      <p>The app does not request the <code>INTERNET</code> permission; it is explicitly removed from the app even if a library would otherwise add it.</p>
+
+      <h2 id="billing"><span class="num">4.</span> Google Play Billing</h2>
+      <p>TrialWatch offers an optional one-time Pro Unlock purchase ($6.99). Payment is processed <strong>entirely by Google Play</strong> under Google’s Privacy Policy and Google Play’s terms. We never see, receive, or store your credit card, bank account, or other payment information. The app only checks your purchase/entitlement status locally, through Google Play, to unlock Pro features on your device. Purchases, payment methods, and refunds are managed through your Google Play account.</p>
+
+      <h2 id="backup"><span class="num">5.</span> Local backup and export</h2>
+      <p>CSV export and JSON backup/restore use the Android system file picker. You choose where each file is saved or opened from — for example, your device storage or a storage provider you select. Files are written and read only at the location you choose; <strong>nothing is uploaded to any developer server</strong>, and we receive no copy. If you save a file to a third-party storage service, that service’s own privacy policy applies to the copy you placed there, and you are responsible for keeping exported files safe, as they contain the entries you created.</p>
+
+      <h2 id="third-parties"><span class="num">6.</span> Third parties and data sharing</h2>
+      <p>Because TrialWatch collects no data, we share no data with third parties. The app contains no advertising, analytics, or crash-reporting SDKs. The only external service involved is Google Play Billing for the optional purchase described in section 4, which is operated by Google under its own privacy policy. Links you save in your own entries (such as a cancellation page) open in your browser only when you tap them; we do not track those taps.</p>
+
+      <h2 id="deletion"><span class="num">7.</span> Retention and deleting your data</h2>
+      <p>Your entries remain on your device until you delete them in the app, clear the app’s storage in Android settings, or uninstall the app, which removes its local data. Any CSV or JSON files you exported remain wherever you saved them until you delete them yourself. Since we hold no copy of your data, there is nothing for us to delete on request — deletion is entirely under your control.</p>
+
+      <h2 id="children"><span class="num">8.</span> Children’s privacy</h2>
+      <p>TrialWatch is not directed to children under 13 (or the minimum age required in your country). We do not knowingly collect personal information from children — indeed, the app collects no personal information from anyone, of any age.</p>
+
+      <h2 id="changes"><span class="num">9.</span> Changes to this policy</h2>
+      <p>If we change this Privacy Policy, we will post the updated version at the same location and update the effective date at the top of this page. Continued use of the app after an update takes effect means you accept the revised policy. If a future version of the app ever changed how data is handled, this policy would be updated before or when that version is released.</p>
+
+      <h2 id="contact"><span class="num">10.</span> Contact us</h2>
+      <p>Questions about this Privacy Policy or about TrialWatch can be sent to the developer, najmlabs, at <a href="mailto:najumlabs@gmail.com">najumlabs@gmail.com</a>.</p>
+      <p>App: TrialWatch (<code>com.najmlabs.trialguard</code>) · Developer: najmlabs · Effective date: December 29, 2026</p>
+    </article>
+  </main>
+
+  <section class="export" aria-label="Plain text and HTML versions">
+    <h2>Plain text &amp; HTML versions</h2>
+    <p>Preview either version below, then copy or download it. The HTML is a complete standalone page, ready for GitHub Pages; for Google Sites, paste it using the Embed &rarr; Embed code option.</p>
+    <div class="tabs" role="tablist" aria-label="Version">
+      <button type="button" role="tab" id="tabText" aria-selected="true" aria-controls="panelText">Plain text</button>
+      <button type="button" role="tab" id="tabHtml" aria-selected="false" aria-controls="panelHtml">HTML code</button>
+    </div>
+    <div id="panelText" role="tabpanel" aria-labelledby="tabText"><pre id="plainOut"></pre></div>
+    <div id="panelHtml" role="tabpanel" aria-labelledby="tabHtml" hidden><pre id="htmlOut"></pre></div>
+  </section>
+
+  <footer>
+    TrialWatch · najmlabs · <a href="mailto:najumlabs@gmail.com">najumlabs@gmail.com</a>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var article = document.getElementById('policy');
+  var status = document.getElementById('status');
+
+  function standaloneHtml(){
+    var body = article.innerHTML.trim();
+    // Strip page-only hooks so the pasted page is clean semantic HTML.
+    body = body.replace(/\s(id|class)="[^"]*"/g, '');
+    var css = [
+      'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.65;color:#17201e;max-width:820px;margin:0 auto;padding:32px 20px 56px}',
+      'h1{font-size:2.2rem;line-height:1.15;margin:0 0 10px}',
+      'h2{font-size:1.3rem;margin:36px 0 10px}',
+      'p,li{font-size:1.02rem}',
+      'a{color:#0f766e}',
+      'code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:#f2f6f5;padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}',
+      'dl{margin:0 0 14px}dt{font-weight:700;margin-top:12px}dd{margin:2px 0 0}'
+    ].join('\n    ');
+    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<title>TrialWatch Privacy Policy</title>\n<style>\n    ' + css + '\n</style>\n</head>\n<body>\n' +
+      body + '\n</body>\n</html>\n';
+  }
+
+  function plainText(){
+    var lines = [];
+    lines.push('TrialWatch Privacy Policy');
+    lines.push('Effective date: December 29, 2026');
+    lines.push('');
+    lines.push('App name: TrialWatch');
+    lines.push('Package name: com.najmlabs.trialguard');
+    lines.push('Developer: najmlabs');
+    lines.push('Contact email: najumlabs@gmail.com');
+    lines.push('');
+    var nodes = article.querySelectorAll('p, h2, li, .perm');
+    var first = true;
+    nodes.forEach(function(n){
+      if (n.classList && n.classList.contains('effective')) return;
+      if (n.closest('.meta')) return;
+      var text = n.innerText.replace(/\s+\n/g,'\n').replace(/[ \t]+/g,' ').trim();
+      if (!text) return;
+      if (first && n.tagName === 'P') { lines.push(text); lines.push(''); first = false; return; }
+      first = false;
+      if (n.tagName === 'H2') { lines.push(text); lines.push(''); }
+      else if (n.tagName === 'LI') { lines.push('- ' + text); }
+      else if (n.classList && n.classList.contains('perm')) {
+        var parts = text.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+        lines.push('- ' + parts.join(': '));
+      }
+      else { lines.push(text); lines.push(''); }
+    });
+    return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim() + '\n';
+  }
+
+  var html = standaloneHtml();
+  var text = plainText();
+  document.getElementById('htmlOut').textContent = html;
+  document.getElementById('plainOut').textContent = text;
+
+  function say(msg){ status.textContent = msg; }
+  function copy(value, label){
+    function done(){ say(label + ' copied. Paste it where you need it.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done, function(){ fallback(); });
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = value; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch(e){ say('Copy did not work here — use the preview below to select the text manually.'); }
+      document.body.removeChild(ta);
+    }
+  }
+  function download(value, filename, type){
+    var blob = new Blob([value], {type:type});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    say(filename + ' downloaded.');
+  }
+
+  document.getElementById('copyHtml').addEventListener('click', function(){ copy(html, 'HTML'); });
+  document.getElementById('copyText').addEventListener('click', function(){ copy(text, 'Plain text'); });
+  document.getElementById('downloadHtml').addEventListener('click', function(){ download(html, 'trialwatch-privacy-policy.html', 'text/html'); });
+  document.getElementById('downloadText').addEventListener('click', function(){ download(text, 'trialwatch-privacy-policy.txt', 'text/plain'); });
+
+  var tabText = document.getElementById('tabText'), tabHtml = document.getElementById('tabHtml');
+  var panelText = document.getElementById('panelText'), panelHtml = document.getElementById('panelHtml');
+  function select(which){
+    var isText = which === 'text';
+    tabText.setAttribute('aria-selected', isText ? 'true' : 'false');
+    tabHtml.setAttribute('aria-selected', isText ? 'false' : 'true');
+    panelText.hidden = !isText;
+    panelHtml.hidden = isText;
+  }
+  tabText.addEventListener('click', function(){ select('text'); });
+  tabHtml.addEventListener('click', function(){ select('html'); });
+})();
+</script>
+</body>
+</html>
